@@ -105,7 +105,7 @@ export function registerLegacyRoutes(app: AppServer, deps: LegacyRouteDeps): voi
     const docSearchResult = (
       await Promise.all(
         result.items.map(async (item) =>
-          item.kind === "qa"
+          item.kind !== "passage"
             ? null
             : {
                 forest_file_id: await reverseFileId(principal, item.documentId),

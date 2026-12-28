@@ -16,7 +16,8 @@ import {
   resolveRetrievalConfig,
   type RetrievalConfig,
 } from "./domain/retrieval-config.js";
-import type { EvidenceLookupPort, RetrievalAclPort } from "./application/ports.js";
+import { mergeIntentWeights } from "./domain/intent-weights.js";
+import type { EvidenceLookupPort, GraphRetrieverPort, RetrievalAclPort } from "./application/ports.js";
 import { PostgresLexiconRepository } from "./infrastructure/postgres-lexicon.repository.js";
 import { PostgresQaSearch } from "./infrastructure/postgres-qa-search.js";
 import { createIrAssetResolver } from "./infrastructure/ir-asset-resolver.js";
@@ -71,6 +72,8 @@ export interface RetrievalModuleDeps {
   gate?: Resolvable<NamespacePluginGate>;
   /** Optional ES keyword retriever; gated per namespace by `retriever.es`. */
   esSearch?: Resolvable<ElasticsearchKeywordPort>;
+  /** Optional graph retriever (semantic port + shared authority); gated by `semantic.graph`. */
+  graph?: Resolvable<GraphRetrieverPort>;
   /** Object storage used to resolve structured IR blocks for search results. */
   storage?: ObjectStoragePort;
   /** Lets the backend hand the same engine to chat/context without a second assembly. */
@@ -103,6 +106,7 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
       });
       const lexicon = new LexiconService(new PostgresLexiconRepository(db));
       const importer = new LexiconImportService({ lexicon, gateway });
+      const envConfig = resolveRetrievalConfig(env);
       const service = new RetrievalService({
         search,
         qa: new PostgresQaSearch(db),
@@ -113,10 +117,15 @@ export function createRetrievalModule(deps: RetrievalModuleDeps): ModuleDefiniti
         ...(deps.esSearch === undefined
           ? {}
           : { esSearch: resolve(deps.esSearch, db) }),
+        ...(deps.graph === undefined ? {} : { graph: resolve(deps.graph, db) }),
         ...(deps.storage === undefined
           ? {}
           : { assets: createIrAssetResolver({ db, storage: deps.storage }) }),
-        config: { ...resolveRetrievalConfig(env), ...deps.config },
+        config: {
+          ...envConfig,
+          ...deps.config,
+          intentWeights: mergeIntentWeights(envConfig.intentWeights, deps.config?.intentWeights),
+        },
         onQuery: async ({ input, output }) => {
           try {
             await withTransaction(db, async (trx) => {

@@ -1,9 +1,24 @@
-import { sql } from "kysely";
-import { withPublicIdRetry, type Db } from "@corekg/framework";
+import { sql, type RawBuilder } from "kysely";
+import {
+  PostgresOutboxWriter,
+  withPublicIdRetry,
+  withTransaction,
+  type Db,
+  type IdempotentOutboxWriter,
+} from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { NewRelation, RelationRepository } from "../application/ports.js";
+import type {
+  KnowledgeStatusInput,
+  NewRelation,
+  ReadAcl,
+  ReadScope,
+  RelationRepository,
+  RelationTransactions,
+  RelationWriteScope,
+} from "../application/ports.js";
 import type { KnowledgeStatus, Visibility } from "../domain/status.js";
 import type { Relation } from "../domain/relation.js";
+import { appendPublishRecord, createGraphObjectSnapshotReader, deleteEvidenceLinks } from "./postgres-publish-record.js";
 
 interface RelationRow {
   id: string;
@@ -69,12 +84,14 @@ export class PostgresRelationRepository implements RelationRepository {
       const result = await sql<RelationRow>`
         with inserted as (
           insert into relations (
-            public_id, org_id, namespace_id, subject_id, relation_type_id, object_id,
+            public_id, org_id, namespace_id, subject_id, relation_type_id, relation_key,
+            effective_ontology_version_id, object_id,
             properties, valid_from, valid_to, visibility, confidence, created_by, status
           )
           values (
             ${publicId}, ${input.orgId}, ${input.namespaceId}, ${input.subjectId},
-            ${input.relationTypeId}, ${input.objectId}, ${input.properties},
+            ${input.relationTypeId}, ${input.relationKey}, ${input.effectiveOntologyVersionId},
+            ${input.objectId}, ${input.properties},
             ${input.validFrom}, ${input.validTo}, ${input.visibility},
             ${input.confidence}, ${input.createdBy}, ${input.status}
           )
@@ -110,10 +127,16 @@ export class PostgresRelationRepository implements RelationRepository {
     return result.rows.length > 0;
   }
 
-  async findByPublicId(orgId: Id, publicId: string): Promise<Relation | undefined> {
+  async findByPublicId(orgId: Id, publicId: string, read?: ReadScope): Promise<Relation | undefined> {
     const result = await sql<RelationRow>`
       select ${SELECT} ${FROM}
       where r.org_id = ${orgId} and r.public_id = ${publicId}
+        ${
+          read === undefined
+            ? sql``
+            : sql`and r.namespace_id = ${read.namespaceId}
+                  and ${read.readFilter.readableSql("relation", read.caller, "r")}`
+        }
     `.execute(this.db);
     const row = result.rows[0];
     return row === undefined ? undefined : toRelation(row);
@@ -122,17 +145,23 @@ export class PostgresRelationRepository implements RelationRepository {
   async update(input: {
     id: Id;
     relationTypeId: Id;
+    relationKey: string;
+    effectiveOntologyVersionId: Id;
     properties: Record<string, unknown>;
     validFrom: Date;
     validTo: Date | null;
+    visibility?: Visibility;
   }): Promise<Relation | undefined> {
     const result = await sql<RelationRow>`
       with updated as (
         update relations
         set relation_type_id = ${input.relationTypeId},
+            relation_key = ${input.relationKey},
+            effective_ontology_version_id = ${input.effectiveOntologyVersionId},
             properties = ${input.properties},
             valid_from = ${input.validFrom},
             valid_to = ${input.validTo},
+            ${input.visibility === undefined ? sql`` : sql`visibility = ${input.visibility},`}
             version = version + 1,
             updated_at = now()
         where id = ${input.id}
@@ -149,6 +178,40 @@ export class PostgresRelationRepository implements RelationRepository {
     return row === undefined ? undefined : toRelation(row);
   }
 
+  async setStatus(input: KnowledgeStatusInput): Promise<Relation | undefined> {
+    // relations carries no recorded_at/updated_by columns; publish_record holds
+    // the audit detail, the row only needs the status + version bump.
+    await sql`
+      update relations set
+        status = ${input.status},
+        version = version + 1,
+        updated_at = now()
+      where id = ${input.id}
+    `.execute(this.db);
+    return this.findById(input.id);
+  }
+
+  async listTouching(input: { namespaceId: Id; entityId: Id }): Promise<Relation[]> {
+    const result = await sql<RelationRow>`
+      select ${SELECT} ${FROM}
+      where r.namespace_id = ${input.namespaceId}
+        and r.status = 'published'
+        and s.status in ('active', 'published')
+        and o.status in ('active', 'published')
+        and (r.subject_id = ${input.entityId} or r.object_id = ${input.entityId})
+      order by r.public_id
+    `.execute(this.db);
+    return result.rows.map(toRelation);
+  }
+
+  async findById(id: Id): Promise<Relation | undefined> {
+    const result = await sql<RelationRow>`
+      select ${SELECT} ${FROM} where r.id = ${id}
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toRelation(row);
+  }
+
   async list(input: {
     orgId: Id;
     namespaceId: Id;
@@ -156,13 +219,23 @@ export class PostgresRelationRepository implements RelationRepository {
     asOf: Date | undefined;
     cursor: string | undefined;
     limit: number;
-  }): Promise<{ items: Relation[]; nextCursor: string | null }> {
+  } & ReadAcl): Promise<{ items: Relation[]; nextCursor: string | null }> {
     const cursorId = input.cursor === undefined ? undefined : Number(input.cursor);
+    const endpointReadable = (idRef: RawBuilder<unknown>) => sql`
+      exists (
+        select 1 from entities e
+        where e.id = ${idRef}
+          and ${input.readFilter.readableSql("entity", input.caller, "e")}
+      )
+    `;
     const result = await sql<RelationRow>`
       select ${SELECT} ${FROM}
       where r.org_id = ${input.orgId}
         and r.namespace_id = ${input.namespaceId}
         and r.status = 'published'
+        and ${input.readFilter.readableSql("relation", input.caller, "r")}
+        and ${endpointReadable(sql`r.subject_id`)}
+        and ${endpointReadable(sql`r.object_id`)}
         ${input.subjectId === undefined ? sql`` : sql`and r.subject_id = ${input.subjectId}`}
         ${
           input.asOf === undefined
@@ -179,5 +252,44 @@ export class PostgresRelationRepository implements RelationRepository {
         ? String(rows[rows.length - 1]!.id)
         : null;
     return { items: rows, nextCursor };
+  }
+
+  async lockByPublicId(orgId: Id, publicId: string): Promise<Relation | undefined> {
+    const result = await sql<RelationRow>`
+      select ${SELECT} ${FROM}
+      where r.org_id = ${orgId} and r.public_id = ${publicId}
+      for update of r
+    `.execute(this.db);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toRelation(row);
+  }
+
+  async delete(id: Id): Promise<boolean> {
+    const result = await sql<{ id: string }>`
+      delete from relations where id = ${id} returning id
+    `.execute(this.db);
+    return result.rows.length > 0;
+  }
+}
+
+/** Relation writes and their outbox events share one transaction (§6.6/§6.7). */
+export class PostgresRelationTransactions implements RelationTransactions {
+  constructor(
+    private readonly db: Db,
+    private readonly outbox: IdempotentOutboxWriter = new PostgresOutboxWriter(),
+  ) {}
+
+  run<T>(fn: (scope: RelationWriteScope) => Promise<T>): Promise<T> {
+    return withTransaction(this.db, (trx) =>
+      fn({
+        relations: new PostgresRelationRepository(trx),
+        publish: (event) => this.outbox.appendIdempotent(trx, event),
+        publishRecord: async (input) => {
+          await appendPublishRecord(trx, input);
+        },
+        snapshots: createGraphObjectSnapshotReader(trx),
+        deleteEvidenceLinks: (targetType, targetId) => deleteEvidenceLinks(trx, targetType, targetId),
+      }),
+    );
   }
 }

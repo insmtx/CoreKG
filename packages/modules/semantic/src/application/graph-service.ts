@@ -1,6 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { KnowledgeGraph } from "../domain/graph.js";
+import type { GraphReviewerRole, KnowledgeGraph } from "../domain/graph.js";
 import type {
   GraphRepository,
   GraphTemplate,
@@ -24,9 +24,9 @@ export class GraphService {
     private readonly transactions: GraphTransactions,
   ) {}
 
-  /** One transaction: customer ontology, template and graph row on an existing namespace. */
+  /** One transaction: customer ontology, template, graph row and initial EOV binding. */
   create(input: CreateGraphInput): Promise<KnowledgeGraph> {
-    return this.transactions.run(async ({ graphs, ontologies }) => {
+    return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const mounted = await graphs.findByNamespaceId(input.namespaceId);
       if (mounted !== undefined) {
         // shortcut: an archived graph keeps its namespace occupied; revisit if re-mount must be allowed.
@@ -43,7 +43,7 @@ export class GraphService {
       if (input.template !== undefined) {
         await applyTemplate(ontologies, ontology.id, input.template);
       }
-      return graphs.insert({
+      const graph = await graphs.insert({
         orgId: input.orgId,
         namespaceId: input.namespaceId,
         ontologyId: ontology.id,
@@ -51,6 +51,8 @@ export class GraphService {
         description: input.description,
         createdBy: input.createdBy,
       });
+      await binding.rebind(graph, "initial", input.createdBy);
+      return graph;
     });
   }
 
@@ -75,7 +77,12 @@ export class GraphService {
   update(
     orgId: Id,
     publicId: string,
-    patch: { name?: string; description?: string },
+    patch: {
+      name?: string;
+      description?: string;
+      preventSelfReview?: boolean;
+      requireReviewerRole?: GraphReviewerRole;
+    },
   ): Promise<KnowledgeGraph> {
     return this.transactions.run(async ({ graphs }) => {
       if (patch.name !== undefined) {
@@ -90,6 +97,8 @@ export class GraphService {
         name: patch.name,
         description: patch.description,
         status: undefined,
+        preventSelfReview: patch.preventSelfReview,
+        requireReviewerRole: patch.requireReviewerRole,
       });
       if (updated === undefined) {
         throw new AppError("not_found", 404, "graph not found");
@@ -111,6 +120,8 @@ export class GraphService {
         name: undefined,
         description: undefined,
         status: "archived",
+        preventSelfReview: undefined,
+        requireReviewerRole: undefined,
       });
     });
   }

@@ -5,14 +5,22 @@ import {
   type ModuleDefinition,
 } from "@corekg/framework";
 import { createCurationModule } from "@corekg/curation";
-import { createExtractionModule, createReviewCandidateStore } from "@corekg/extraction";
+import {
+  createExtractionModule,
+  createModelProfileDirectory,
+  createReviewCandidateStore,
+  createSourceCandidateReader,
+} from "@corekg/extraction";
 import { createGatewayModule } from "@corekg/gateway";
 import { OpenAiCompatibleDriver } from "@corekg/integrations";
 import { createModelGatewayModule, type ModelGatewayServices } from "@corekg/model-gateway";
 import {
   createAuthorizer,
+  createGraphReadContextAuthority,
+  createNamespaceRolePort,
   createPermissionModule,
   createPermissionService,
+  createPostgresReadFilter,
   createSpaceAclService,
 } from "@corekg/permission";
 import {
@@ -21,8 +29,11 @@ import {
   type PluginRuntimeStoragePort,
 } from "@corekg/plugin";
 import {
+  createExtractionCandidateValidator,
   createGraphDirectory,
   createGraphPublicationWriter,
+  createOntologyReader,
+  createPublishRecordRestorer,
   createSemanticModule,
   semanticGraphManifest,
 } from "@corekg/semantic";
@@ -80,6 +91,11 @@ export const modules: readonly ModuleDefinition[] = [
     authenticator: (db) => createTenancyAuthenticator(db),
     namespaceDirectory: (db) => createSpaceDirectory(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
+    graphReadAuthority: (db) =>
+      createGraphReadContextAuthority({
+        readFilter: createPostgresReadFilter(),
+        authorize: createAuthorizer(createPermissionService(db)),
+      }),
     gateway: () => {
       const services = modelGateway.services;
       if (services === undefined) {
@@ -106,9 +122,18 @@ export const modules: readonly ModuleDefinition[] = [
       };
     },
     gate: pluginGate,
+    sourceCandidates: (db) => createSourceCandidateReader(db),
+    graphEmbeddings: () => modelGateway.services?.gateway,
+    namespaceRoles: (db) => createNamespaceRolePort(db),
   }),
   createExtractionModule({
     directory: (db) => createGraphDirectory(db),
+    ontology: (db) => createOntologyReader(db),
+    validator: (db) => createExtractionCandidateValidator(db),
+    modelProfiles: () => {
+      const services = modelGateway.services;
+      return services === undefined ? undefined : createModelProfileDirectory(services.repository);
+    },
     authenticator: (db) => createTenancyAuthenticator(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: pluginGate,
@@ -117,6 +142,8 @@ export const modules: readonly ModuleDefinition[] = [
     candidates: (db) => createReviewCandidateStore(db),
     directory: (db) => createGraphDirectory(db),
     writer: (db) => createGraphPublicationWriter(db),
+    roles: (db) => createNamespaceRolePort(db),
+    restorer: (db) => createPublishRecordRestorer(db),
     authenticator: (db) => createTenancyAuthenticator(db),
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: pluginGate,

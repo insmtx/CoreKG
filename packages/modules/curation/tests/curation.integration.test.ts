@@ -2,10 +2,17 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDb, destroyDb, runMigrations, type Db } from "@corekg/framework";
+import { candidateValidationErrorSchema } from "@corekg/contracts";
+import { createDb, destroyDb, PostgresOutboxWriter, runMigrations, withTransaction, type Db } from "@corekg/framework";
 import { createReviewCandidateStore } from "@corekg/extraction";
-import { createGraphDirectory, createGraphPublicationWriter } from "@corekg/semantic";
+import {
+  createGraphDirectory,
+  createGraphPublicationWriter,
+  normalizeEntityName,
+  PostgresEovBindingRepository,
+} from "@corekg/semantic";
 import { CurationService } from "../src/application/curation-service.js";
+import { PublishRecordService } from "../src/application/publish-record-service.js";
 import { PostgresCurationRepository } from "../src/infrastructure/postgres-curation.repository.js";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -131,6 +138,7 @@ async function seed(database: Db) {
     orgId,
     userId,
     namespaceId: namespaceId,
+    graphId,
     graphPublicId,
     personClassId,
     relationTypeId,
@@ -146,6 +154,25 @@ function buildService(database: Db) {
     createGraphPublicationWriter(database),
     new PostgresCurationRepository(database),
   );
+}
+
+function buildRecords(database: Db) {
+  return new PublishRecordService(
+    new PostgresCurationRepository(database),
+    createGraphDirectory(database),
+  );
+}
+
+async function history(database: Db, orgId: number, graphPublicId: string, limit = 20) {
+  return (
+    await buildRecords(database).list(orgId, graphPublicId, {
+      targetType: undefined,
+      targetPublicId: undefined,
+      action: undefined,
+      cursor: undefined,
+      limit,
+    })
+  ).items;
 }
 
 describe.skipIf(url === undefined)("curation publish chain", () => {
@@ -171,9 +198,33 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
     `.execute(database);
     expect(entities.rows.map((row) => row.status)).toEqual(["published", "published"]);
 
-    const records = await service.history(f.orgId, f.graphPublicId, 20);
+    const records = await history(database, f.orgId, f.graphPublicId);
     expect(records).toHaveLength(3);
     expect(records.every((record) => record.action === "publish")).toBe(true);
+    // Publish records carry the full after-snapshot and stage-2 defaults.
+    const stored = await sql<{
+      snapshot_after: { target_type: string; public_id: string; aliases: unknown[] } | null;
+      snapshot_before: unknown;
+      auto: boolean;
+      actor_type: string;
+      policy_hash: string | null;
+      effective_ontology_version_id: string | null;
+    }>`
+      select snapshot_after, snapshot_before, auto, actor_type, policy_hash, effective_ontology_version_id
+      from publish_records where namespace_id = ${f.namespaceId} order by id
+    `.execute(database);
+    expect(stored.rows).toHaveLength(3);
+    for (const row of stored.rows) {
+      expect(row.snapshot_before).toBeNull();
+      expect(row.snapshot_after).toMatchObject({ target_type: expect.any(String), public_id: expect.any(String) });
+      expect(row.auto).toBe(false);
+      expect(row.actor_type).toBe("user");
+      expect(row.policy_hash).toBeNull();
+      // The fixture graph is unbound: legacy null EOV is tolerated.
+      expect(row.effective_ontology_version_id).toBeNull();
+    }
+    const entityRecord = stored.rows.find((row) => row.snapshot_after?.target_type === "entity");
+    expect(entityRecord?.snapshot_after?.aliases).toEqual([]);
   });
 
   it("flags a duplicate relation as conflicted without inserting it", async () => {
@@ -247,8 +298,11 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       select status from relations where id = ${relation.rows[0]!.id}
     `.execute(database);
     expect(after.rows[0]?.status).toBe("deprecated");
-    const records = await service.history(f.orgId, f.graphPublicId, 20);
+    const records = await history(database, f.orgId, f.graphPublicId);
     expect(records.some((record) => record.action === "deprecate")).toBe(true);
+    const deprecateRecord = records.find((record) => record.action === "deprecate");
+    expect(deprecateRecord?.snapshotBefore).toMatchObject({ status: "published" });
+    expect(deprecateRecord?.snapshotAfter).toMatchObject({ status: "deprecated" });
   });
 
   it("publishes fact and event candidates with evidence, flags conflicts and deprecates", async () => {
@@ -323,11 +377,22 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       select number_value from fact_values where fact_id = ${facts.rows[0]!.id}
     `.execute(database);
     expect(Number(factValues.rows[0]?.number_value)).toBe(42);
-    const events = await sql<{ status: string; properties: unknown }>`
-      select status, properties from events where namespace_id = ${f.namespaceId}
+    const events = await sql<{ id: string; status: string; properties: unknown }>`
+      select id, status, properties from events where namespace_id = ${f.namespaceId}
     `.execute(database);
     expect(events.rows).toHaveLength(1);
     expect(events.rows[0]).toMatchObject({ status: "published", properties: { team: "core" } });
+    // Curation publish emits .published exactly once; no creation events here.
+    const factOutbox = await sql<{ event_type: string }>`
+      select event_type from outbox_events
+      where aggregate_type = 'fact' and aggregate_id = ${facts.rows[0]!.id} order by id
+    `.execute(database);
+    expect(factOutbox.rows.map((r) => r.event_type)).toEqual(["fact.published"]);
+    const eventOutbox = await sql<{ event_type: string }>`
+      select event_type from outbox_events
+      where aggregate_type = 'event' and aggregate_id = ${events.rows[0]!.id} order by id
+    `.execute(database);
+    expect(eventOutbox.rows.map((r) => r.event_type)).toEqual(["event.published"]);
     const links = await sql<{ target_type: string; count: number }>`
       select target_type, count(*)::int as count from evidence_links
       where evidence_id = ${evidenceId} and target_id is not null
@@ -375,11 +440,63 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
       select status from facts where id = ${facts.rows[0]!.id}
     `.execute(database);
     expect(deprecated.rows[0]?.status).toBe("deprecated");
-    const history = await service.history(f.orgId, f.graphPublicId, 20);
-    expect(history.find((record) => record.action === "deprecate")).toMatchObject({
+    const records = await history(database, f.orgId, f.graphPublicId);
+    expect(records.find((record) => record.action === "deprecate")).toMatchObject({
       targetType: "fact",
       targetPublicId: facts.rows[0]!.public_id,
     });
+  });
+
+  it("curation deprecate waiting on a row lock records a timestamp after the wait", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const service = buildService(database);
+    const [aliceId] = f.candidateIds as [string, string, string];
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed");
+    const alice = await sql<{ id: string }>`
+      select id from entities where namespace_id = ${f.namespaceId} limit 1
+    `.execute(database);
+    const fact = await sql<{ id: string; public_id: string }>`
+      insert into facts (public_id, org_id, namespace_id, subject_id, predicate, object_type, object_value, valid_from, created_by, status)
+      values (${id()}, ${f.orgId}, ${f.namespaceId}, ${alice.rows[0]!.id}, 'age', 'number', '42', ${new Date("2026-01-01T00:00:00Z")}, ${f.userId}, 'published')
+      returning id, public_id
+    `.execute(database);
+    const factId = Number(fact.rows[0]!.id);
+    await sql`
+      insert into fact_values (fact_id, value_type, number_value) values (${factId}, 'number', 42)
+    `.execute(database);
+
+    const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10));
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let locked!: () => void;
+    const isLocked = new Promise<void>((resolve) => { locked = resolve; });
+    const holder = withTransaction(database, async (trx) => {
+      await sql`select id from facts where id = ${factId} for update`.execute(trx);
+      locked();
+      await held;
+    });
+    await isLocked;
+    const deprecating = service.deprecate(
+      f.orgId,
+      f.graphPublicId,
+      { targetType: "fact", targetPublicId: fact.rows[0]!.public_id, reason: "superseded" },
+      f.userId,
+    );
+    // Let the deprecate transaction start and queue on the row lock.
+    await tick();
+    await tick();
+    const beforeRelease = new Date();
+    await tick();
+    release();
+    await holder;
+    await deprecating;
+    // now() is transaction-start time and would precede beforeRelease;
+    // clock_timestamp() is taken after the lock, so it must not.
+    const revision = await sql<{ recorded_at: Date }>`
+      select recorded_at from fact_revisions where fact_id = ${factId} and change_kind = 'deprecate'
+    `.execute(database);
+    expect(revision.rows[0]!.recorded_at.getTime()).toBeGreaterThanOrEqual(beforeRelease.getTime());
   });
 
   it("isolates reviews and publish history by namespace", async () => {
@@ -448,27 +565,215 @@ describe.skipIf(url === undefined)("curation publish chain", () => {
 
     const service = buildService(database);
     const ownReviews = await service.listReviews(f.orgId, f.graphPublicId, {
+      status: undefined,
       targetType: undefined,
+      hasValidationErrors: undefined,
       minConfidence: undefined,
       maxConfidence: undefined,
+      cursor: undefined,
       limit: 20,
     });
-    expect(ownReviews.every((item) => item.namespaceId === f.namespaceId)).toBe(true);
-    expect(ownReviews).toHaveLength(3);
+    expect(ownReviews.items.every((item) => item.namespaceId === f.namespaceId)).toBe(true);
+    expect(ownReviews.items).toHaveLength(3);
 
     const otherReviews = await service.listReviews(f.orgId, otherGraphPublicId, {
+      status: undefined,
       targetType: undefined,
+      hasValidationErrors: undefined,
       minConfidence: undefined,
       maxConfidence: undefined,
+      cursor: undefined,
       limit: 20,
     });
-    expect(otherReviews).toHaveLength(1);
-    expect(otherReviews[0]?.payload).toMatchObject({ name: "Other" });
+    expect(otherReviews.items).toHaveLength(1);
+    expect(otherReviews.items[0]?.payload).toMatchObject({ name: "Other" });
 
-    const ownHistory = await service.history(f.orgId, f.graphPublicId, 20);
+    const ownHistory = await history(database, f.orgId, f.graphPublicId);
     expect(ownHistory).toEqual([]);
-    const otherHistory = await service.history(f.orgId, otherGraphPublicId, 20);
+    const otherHistory = await history(database, f.orgId, otherGraphPublicId);
     expect(otherHistory).toHaveLength(1);
     expect(otherHistory[0]?.reason).toBe("other");
+  });
+
+  it("records publication mappings with link kinds and publish records", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const service = buildService(database);
+    const [aliceId, acmeId, relationId] = f.candidateIds as [string, string, string];
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed");
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, acmeId), f.userId, "seed");
+    await service.approve(f.orgId, await service.getCandidate(f.orgId, relationId), f.userId, "seed");
+
+    const mappings = await sql<{
+      candidate_public_id: string; target_type: string; link_kind: string; publish_record_id: string | null;
+    }>`
+      select c.public_id as candidate_public_id, cp.target_type, cp.link_kind, cp.publish_record_id
+      from candidate_publications cp
+      join candidates c on c.id = cp.candidate_id
+      where c.namespace_id = ${f.namespaceId}
+      order by c.id, cp.id
+    `.execute(database);
+    // Entity approvals map one created object each; the relation approval also
+    // maps its two already-published endpoints as updated auxiliaries.
+    expect(mappings.rows.map((row) => [row.candidate_public_id, row.target_type, row.link_kind])).toEqual([
+      [aliceId, "entity", "created"],
+      [acmeId, "entity", "created"],
+      [relationId, "relation", "created"],
+      [relationId, "entity", "updated"],
+      [relationId, "entity", "updated"],
+    ]);
+    expect(mappings.rows.every((row) => row.publish_record_id !== null)).toBe(true);
+
+    const statuses = await sql<{ status: string }>`
+      select status from candidates where namespace_id = ${f.namespaceId} order by id
+    `.execute(database);
+    expect(statuses.rows.map((row) => row.status)).toEqual(["published", "published", "published"]);
+
+    // Re-approval is idempotent: no new mappings or records.
+    const again = await service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed");
+    expect(again.decision).toBe("already");
+    const after = await sql<{ count: number }>`
+      select count(*)::int as count from candidate_publications cp
+      join candidates c on c.id = cp.candidate_id where c.namespace_id = ${f.namespaceId}
+    `.execute(database);
+    expect(after.rows[0]!.count).toBe(5);
+    const records = await history(database, f.orgId, f.graphPublicId);
+    expect(records).toHaveLength(3);
+  });
+
+  it("approve persists writer validation errors without touching status", async () => {
+    const database = handle();
+    const f = await seed(database);
+    const errors = [
+      { code: "ontology_rule_violation", field: "age", object_type: "entity" },
+      {
+        code: "ontology_rule_violation",
+        field: "name",
+        message: "name must match the pattern",
+        rule_id: 12,
+        rule_kind: "property_regex",
+        object_type: "entity",
+      },
+    ];
+    const service = new CurationService(
+      createReviewCandidateStore(database),
+      createGraphDirectory(database),
+      {
+        publish: async () => ({ status: "invalid" as const, errors }),
+        deprecate: async () => undefined,
+      },
+      new PostgresCurationRepository(database),
+    );
+    const [aliceId] = f.candidateIds as [string, string, string];
+    await expect(
+      service.approve(f.orgId, await service.getCandidate(f.orgId, aliceId), f.userId, "seed"),
+    ).rejects.toMatchObject({ code: "candidate_validation_failed", status: 422 });
+
+    const row = await sql<{ status: string; validation_errors: unknown }>`
+      select status, validation_errors from candidates where public_id = ${aliceId}
+    `.execute(database);
+    expect(row.rows[0]!.status).toBe("proposed");
+    expect(row.rows[0]!.validation_errors).toEqual(errors);
+    // Contract lock (Task 2.6): persisted errors stay contracts snake_case.
+    for (const error of errors) {
+      expect(candidateValidationErrorSchema.safeParse(error).success).toBe(true);
+    }
+    const records = await history(database, f.orgId, f.graphPublicId);
+    expect(records).toEqual([]);
+    const mappings = await sql`
+      select cp.id from candidate_publications cp
+      join candidates c on c.id = cp.candidate_id where c.public_id = ${aliceId}
+    `.execute(database);
+    expect(mappings.rows).toEqual([]);
+  });
+
+  it("approve rejects structurally flagged candidates with 422 and publishes nothing (bound EOV)", async () => {
+    const database = handle();
+    const f = await seed(database);
+    // Bind the fixture graph so the real writer enforces the bound EOV. The
+    // writer's endpoint refs read ontology_classes.class_key directly, so give
+    // the legacy classes logical keys before binding.
+    await sql`
+      update ontology_classes set class_key = lower(name)
+      where ontology_id = (select ontology_id from knowledge_graphs where id = ${f.graphId})
+    `.execute(database);
+    await withTransaction(database, async (trx) => {
+      const repo = new PostgresEovBindingRepository(trx, new PostgresOutboxWriter());
+      const context = await repo.loadGraph(f.graphId);
+      await repo.rebind(context!, "initial", f.userId);
+    });
+    // Pre-create both endpoints as Person so no auxiliary writes can occur.
+    for (const name of ["Alice", "Bob"]) {
+      await sql`
+        insert into entities (
+          public_id, org_id, namespace_id, class_id, canonical_name, normalized_name,
+          properties, visibility, created_by, status
+        ) values (
+          ${id()}, ${f.orgId}, ${f.namespaceId}, ${f.personClassId}, ${name},
+          ${normalizeEntityName(name)}, '{}'::jsonb, 'space', ${f.userId}, 'published'
+        )
+      `.execute(database);
+    }
+    // EMPLOYED_BY declares Person -> Organization; a Person object is flagged.
+    const flagged = await sql<{ public_id: string }>`
+      insert into candidates (public_id, org_id, namespace_id, run_id, target_type, payload, payload_hash)
+      values (${id()}, ${f.orgId}, ${f.namespaceId}, ${f.runId}, 'relation',
+        ${JSON.stringify({
+          type_id: f.relationTypeId, subject_name: "Alice", object_name: "Bob",
+          subject_tag_id: f.personClassId, object_tag_id: f.personClassId, properties: {},
+        })}::jsonb, 'h-flagged')
+      returning public_id
+    `.execute(database);
+    const flaggedId = flagged.rows[0]!.public_id;
+    const service = buildService(database);
+    await expect(
+      service.approve(f.orgId, await service.getCandidate(f.orgId, flaggedId), f.userId, "review"),
+    ).rejects.toMatchObject({ code: "candidate_validation_failed", status: 422 });
+
+    const row = await sql<{ status: string; validation_errors: unknown }>`
+      select status, validation_errors from candidates where public_id = ${flaggedId}
+    `.execute(database);
+    expect(row.rows[0]!.status).toBe("proposed");
+    expect(row.rows[0]!.validation_errors).toEqual([
+      expect.objectContaining({ code: "class_mismatch", field: "object" }),
+    ]);
+    // Real writer errors reach the DB in contracts wire shape (Task 2.6).
+    for (const error of row.rows[0]!.validation_errors as unknown[]) {
+      expect(candidateValidationErrorSchema.safeParse(error).success).toBe(true);
+      expect(error).not.toHaveProperty("objectType");
+    }
+    expect((await sql`select id from relations where namespace_id = ${f.namespaceId}`.execute(database)).rows).toEqual([]);
+    expect(await history(database, f.orgId, f.graphPublicId)).toEqual([]);
+    const mappings = await sql`
+      select cp.id from candidate_publications cp
+      join candidates c on c.id = cp.candidate_id where c.public_id = ${flaggedId}
+    `.execute(database);
+    expect(mappings.rows).toEqual([]);
+
+    // A flagged candidate whose endpoints do NOT pre-exist must not leave
+    // auxiliary entity rows or outbox events behind either.
+    const outboxBefore = (await sql<{ n: string }>`
+      select count(*)::text as n from outbox_events where namespace_id = ${f.namespaceId}
+    `.execute(database)).rows[0]!.n;
+    const flagged2 = await sql<{ public_id: string }>`
+      insert into candidates (public_id, org_id, namespace_id, run_id, target_type, payload, payload_hash)
+      values (${id()}, ${f.orgId}, ${f.namespaceId}, ${f.runId}, 'relation',
+        ${JSON.stringify({
+          type_id: f.relationTypeId, subject_name: "Carol", object_name: "Dave",
+          subject_tag_id: f.personClassId, object_tag_id: f.personClassId, properties: {},
+        })}::jsonb, 'h-flagged-2')
+      returning public_id
+    `.execute(database);
+    const flagged2Id = flagged2.rows[0]!.public_id;
+    await expect(
+      service.approve(f.orgId, await service.getCandidate(f.orgId, flagged2Id), f.userId, "review"),
+    ).rejects.toMatchObject({ code: "candidate_validation_failed", status: 422 });
+    // Only the two pre-created endpoints exist; no auxiliary writes committed.
+    expect((await sql`select id from entities where namespace_id = ${f.namespaceId}`.execute(database)).rows).toHaveLength(2);
+    expect((await sql`select id from relations where namespace_id = ${f.namespaceId}`.execute(database)).rows).toEqual([]);
+    expect((await sql<{ n: string }>`
+      select count(*)::text as n from outbox_events where namespace_id = ${f.namespaceId}
+    `.execute(database)).rows[0]!.n).toBe(outboxBefore);
+    expect(await history(database, f.orgId, f.graphPublicId)).toEqual([]);
   });
 });

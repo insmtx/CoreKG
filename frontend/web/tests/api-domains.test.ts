@@ -22,8 +22,19 @@ import {
 } from '../src/api/v3/domains/qa'
 import {
   bulkImportGraph,
+  deleteObject,
+  editCandidate,
+  getObjectHistory,
+  listExtractionCandidates,
+  listExtractions,
+  listPublishRecords,
+  listReviews,
   previewGraphImport,
   previewGraphImportFile,
+  restorePublishRecord,
+  retryExtraction,
+  triggerExtraction,
+  updateGraph,
 } from '../src/api/v3/domains/graph'
 import { listExcelSheets } from '../src/api/v3/domains/excel-v3'
 import {
@@ -313,5 +324,62 @@ describe('v3 typed API domains', () => {
     stubFetch({ items: [], next_cursor: null })
     await listChatSessions({ namespace_id: 'ns1', limit: 50 })
     expect(calls[0]?.url).toBe('/v3/chat/sessions?namespace_id=ns1&limit=50')
+  })
+
+  it('builds stage-2 extraction, review and publish-record requests', async () => {
+    stubFetch({ items: [] })
+    await triggerExtraction('g1', { document_ids: ['doc1'], max_input_chars: 12000 })
+    expect(calls[0]?.url).toBe('/v3/graphs/g1/extractions')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ document_ids: ['doc1'], max_input_chars: 12000 }))
+
+    stubFetch({ items: [], next_cursor: null })
+    await listExtractions('g1', { limit: 20 })
+    expect(calls[0]?.url).toBe('/v3/graphs/g1/extractions?limit=20')
+
+    stubFetch({})
+    await retryExtraction('run1')
+    expect(calls[0]?.url).toBe('/v3/extractions/run1/retry')
+    expect(calls[0]?.init.method).toBe('POST')
+
+    // Boolean filters serialize as true/false (toQuery), not dropped.
+    stubFetch({ items: [], next_cursor: null })
+    await listExtractionCandidates('run1', { status: 'proposed', has_validation_errors: true, limit: 50 })
+    expect(calls[0]?.url).toBe('/v3/extractions/run1/candidates?status=proposed&has_validation_errors=true&limit=50')
+
+    stubFetch({ items: [], next_cursor: null })
+    await listReviews('g1', { status: 'conflicted', target_type: 'fact', min_confidence: 0.5, limit: 100 })
+    expect(calls[0]?.url).toBe('/v3/graphs/g1/reviews?status=conflicted&target_type=fact&min_confidence=0.5&limit=100')
+
+    stubFetch({})
+    await editCandidate('c1', { payload: { name: 'X' }, version: 2, reason: 'fix' })
+    expect(calls[0]?.url).toBe('/v3/candidates/c1')
+    expect(calls[0]?.init.method).toBe('PATCH')
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ payload: { name: 'X' }, version: 2, reason: 'fix' }))
+
+    stubFetch({ items: [], next_cursor: null })
+    await listPublishRecords('g1', { target_type: 'entity', action: 'restore', limit: 100 })
+    expect(calls[0]?.url).toBe('/v3/graphs/g1/publish-records?target_type=entity&action=restore&limit=100')
+
+    stubFetch({})
+    await restorePublishRecord('pr1', { reason: 'rollback' })
+    expect(calls[0]?.url).toBe('/v3/publish-records/pr1/restore')
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ reason: 'rollback' }))
+
+    stubFetch({})
+    await getObjectHistory('fact', 'fct1')
+    expect(calls[0]?.url).toBe('/v3/facts/fct1/history')
+
+    stubFetch({})
+    await deleteObject('event', 'evt1', 'outdated')
+    expect(calls[0]?.url).toBe('/v3/events/evt1?reason=outdated')
+    expect(calls[0]?.init.method).toBe('DELETE')
+
+    stubFetch({})
+    await updateGraph('g1', { prevent_self_review: true, require_reviewer_role: 'owner' })
+    expect(calls[0]?.url).toBe('/v3/graphs/g1')
+    expect(calls[0]?.init.method).toBe('PATCH')
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ prevent_self_review: true, require_reviewer_role: 'owner' }))
   })
 })

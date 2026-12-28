@@ -1,4 +1,4 @@
-import type { Id } from "@corekg/shared";
+import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import type { KnowledgeGraph } from "../domain/graph.js";
 import { normalizeEntityName } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
@@ -7,8 +7,7 @@ import { GraphQueryService } from "./graph-query-service.js";
 import type { GraphQueryRepository } from "./graph-query-ports.js";
 
 export interface GraphChatReaderInput {
-  orgId: Id;
-  namespaceId: Id;
+  ctx: AuthorizedGraphReadContext;
   question: string;
 }
 
@@ -32,7 +31,7 @@ export interface GraphChatEvidence {
   publicId: string;
   content: string;
   page: number | null;
-  targetType: "entity" | "relation";
+  targetType: "entity" | "relation" | "fact" | "event";
 }
 
 export interface GraphChatBundle {
@@ -56,17 +55,20 @@ export class GraphChatReader {
   constructor(
     private readonly graphs: GraphRepository,
     query: GraphQueryRepository,
+    private readonly authority: GraphReadContextAuthority,
   ) {
-    this.queryService = new GraphQueryService(graphs, query);
+    this.queryService = new GraphQueryService(graphs, query, authority);
   }
 
   async collect(input: GraphChatReaderInput): Promise<GraphChatBundle[]> {
-    if (!Number.isInteger(input.namespaceId) || input.namespaceId <= 0) {
+    const { ctx } = input;
+    this.authority.verify(ctx, { orgId: ctx?.orgId ?? 0, namespaceId: ctx?.namespaceId ?? 0 });
+    if (!Number.isInteger(ctx.namespaceId) || ctx.namespaceId <= 0) {
       return [];
     }
     const page = await this.graphs.list({
-      orgId: input.orgId,
-      namespaceIds: [input.namespaceId],
+      orgId: ctx.orgId,
+      namespaceIds: [ctx.namespaceId],
       cursor: undefined,
       limit: MAX_GRAPHS,
     });
@@ -97,7 +99,7 @@ export class GraphChatReader {
     const evidence = new Map<string, GraphChatEvidence>();
 
     for (const publicId of seeds) {
-      const detail = await this.queryService.node(input.orgId, graph.publicId, publicId);
+      const detail = await this.queryService.node(input.ctx, graph.publicId, publicId);
       nodes.set(detail.node.publicId, {
         publicId: detail.node.publicId,
         name: detail.node.canonicalName,
@@ -140,9 +142,9 @@ export class GraphChatReader {
     input: GraphChatReaderInput,
   ): Promise<string[]> {
     const seeds = new Set<string>();
-    const directNodes = await this.queryService.listNodes(input.orgId, graph.publicId, {
+    const directNodes = await this.queryService.listNodes(input.ctx, graph.publicId, {
       q: input.question,
-      tagId: undefined,
+      tagIds: undefined, asOf: undefined,
       cursor: undefined,
       limit: 10,
     });
@@ -150,7 +152,7 @@ export class GraphChatReader {
       seeds.add(node.publicId);
     }
     const directRelations = await this.queryService.listRelations(
-      input.orgId,
+      input.ctx,
       graph.publicId,
       {
         subject: undefined,
@@ -168,9 +170,9 @@ export class GraphChatReader {
 
     if (seeds.size === 0) {
       // Question often contains a node name as a substring; scan a bounded page.
-      const all = await this.queryService.listNodes(input.orgId, graph.publicId, {
+      const all = await this.queryService.listNodes(input.ctx, graph.publicId, {
         q: undefined,
-        tagId: undefined,
+        tagIds: undefined, asOf: undefined,
         cursor: undefined,
         limit: 200,
       });
@@ -190,9 +192,9 @@ export class GraphChatReader {
 
     if (seeds.size === 0) {
       for (const term of termsOf(input.question)) {
-        const found = await this.queryService.listNodes(input.orgId, graph.publicId, {
+        const found = await this.queryService.listNodes(input.ctx, graph.publicId, {
           q: term,
-          tagId: undefined,
+          tagIds: undefined, asOf: undefined,
           cursor: undefined,
           limit: 5,
         });

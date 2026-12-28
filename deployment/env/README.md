@@ -51,7 +51,7 @@ make up                                             # 构建镜像并起 PG/MinI
 | `PLUGIN_ALLOWED_HOSTS` | 空 | 插件回调 host 允许列表（逗号分隔）；私网地址须显式列出，空表示只允许公网 |
 | `PLUGIN_CALLBACK_SECRET` | 空 | 插件回调 HMAC-SHA256 共享密钥；空时查询模块拒绝调用插件 |
 | `PARSE_LEASE_MS` | `1800000` | 解析任务租约 |
-| `JOB_QUEUES` | `parse_excel,parse_document,source_sync,index,extract,maintenance,memory` | TS worker 订阅；`parse` 由 Python pipeline 领取 |
+| `JOB_QUEUES` | `parse_excel,parse_document,source_sync,index,extract,resolve,graph.index,maintenance,memory,search_projection` | TS worker 订阅；`parse` 由 Python pipeline 领取 |
 | `JOB_CONCURRENCY` | `2` | worker 并发 |
 | `MINERU_ENDPOINT` | 空 | MinerU 地址（`/file_parse`）；4.x 异步接口由 `MINERU_API_MODE=auto/async` 自动或显式启用 |
 | `MINERU_API_MODE` | `auto` | `auto` / `sync` / `async`；`async` 走 `/tasks` 提交、轮询、取结果 |

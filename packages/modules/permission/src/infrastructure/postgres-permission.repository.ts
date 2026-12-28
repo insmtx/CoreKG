@@ -299,6 +299,28 @@ export class PostgresPermissionRepository implements PermissionRepository {
     return result.rows.map((row) => Number(row.namespace_id));
   }
 
+  async listRoleNames(input: {
+    orgId: Id;
+    namespaceId: Id;
+    subjectType: "user" | "api_key";
+    subjectId: Id;
+  }): Promise<string[]> {
+    const subjects = await this.expandedSubjects(input.orgId, input.subjectType, input.subjectId);
+    const pairs = sql.join(
+      subjects.map((subject) => sql`(${subject.type}, ${subject.id}::bigint)`),
+      sql`, `,
+    );
+    const result = await sql<{ name: string }>`
+      select distinct r.name
+      from role_bindings rb
+      join roles r on r.id = rb.role_id
+      where rb.org_id = ${input.orgId}
+        and (rb.subject_type, rb.subject_id) in (${pairs})
+        and rb.namespace_id in (0, ${input.namespaceId})
+    `.execute(this.db);
+    return result.rows.map((row) => row.name);
+  }
+
   async listAclResourceIds(
     query: VisibleResourceQuery,
   ): Promise<{ allow: Id[]; deny: Id[] }> {

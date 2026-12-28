@@ -4,6 +4,7 @@ import {
   App,
   Button,
   Card,
+  Checkbox,
   Drawer,
   Empty,
   Input,
@@ -16,12 +17,27 @@ import {
   Tag,
 } from 'antd'
 import { useTranslation } from 'react-i18next'
+import type {
+  EntityResponse,
+  EventResponse,
+  FactResponse,
+  GraphBulkOp,
+  GraphBulkRequest,
+  GraphPath,
+  GraphPathsResponse,
+  GraphSubgraphResponse,
+  OntologyResolvedClassDto,
+} from '@corekg/contracts'
 import {
   createNode,
   createRelation,
+  deleteObject,
+  exportGraph,
   getGraph,
   importTemplate,
   listEdges,
+  listEvents,
+  listFacts,
   listNodes,
   listRelations,
   listTags,
@@ -34,15 +50,21 @@ import {
 } from '@/api/v3/domains/graph'
 import { currentNamespaceId } from '@/v3/namespace/store'
 import { useNamespacePlugin } from '@/v3/namespace/plugins'
+import { getGraphOntologyView } from '@/api/v3/domains/ontology'
 import { DisabledPluginNotice } from '../../plugins/DisabledPluginNotice'
 import { statusLabel } from '../../status'
 import { graphPath } from './paths'
 import { GraphCanvas } from './GraphCanvas'
 import { GraphInspector } from './GraphInspector'
+import { formatFactValue } from './NodeKnowledge'
 import { NodeExplorer } from './NodeExplorer'
 import { GraphImportSmartModal } from './GraphImportSmartModal'
 import { QuickImportModal } from './QuickImportModal'
 import { ReviewPanel } from './ReviewPanel'
+import { PathAnalysisModal } from './PathAnalysisModal'
+import { SubgraphModal } from './SubgraphModal'
+import { BulkPreviewModal } from './BulkPreviewModal'
+import { useGraphUndo } from './useGraphUndo'
 import { V3_GRAPH_TEMPLATES, type GraphTemplate } from './templates'
 
 export function GraphDetailPage() {
@@ -72,7 +94,24 @@ export function GraphDetailPage() {
   const [connectPair, setConnectPair] = useState<{ from: GraphNode; to: GraphNode } | null>(null)
   const [connectTypeId, setConnectTypeId] = useState<number | undefined>()
   const [highlightedIds, setHighlightedIds] = useState<string[]>([])
+  const [highlightedEdgeIds, setHighlightedEdgeIds] = useState<string[]>([])
+  // Explore results stay highlighted until modal close/refresh (rulings 4/5),
+  // unlike the legacy 2s highlight used for neighbors/creates.
+  const [exploreHighlight, setExploreHighlight] = useState<{ nodes: string[]; edges: string[] }>({
+    nodes: [],
+    edges: [],
+  })
+  const [selection, setSelection] = useState<string[]>([])
+  const [pathOpen, setPathOpen] = useState(false)
+  const [subgraphOpen, setSubgraphOpen] = useState(false)
+  const [bulkRequest, setBulkRequest] = useState<GraphBulkRequest | null>(null)
+  const [bulkOp, setBulkOp] = useState<GraphBulkOp>('deprecate')
+  const [bulkVisibility, setBulkVisibility] = useState<'space' | 'restricted'>('restricted')
+  const [bulkClass, setBulkClass] = useState<string | undefined>()
+  const [bulkPartial, setBulkPartial] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [templateBusy, setTemplateBusy] = useState(false)
+  const [eovClasses, setEovClasses] = useState<OntologyResolvedClassDto[] | null>(null)
   const highlightTimer = useRef<number | null>(null)
 
   const load = useCallback(
@@ -116,16 +155,77 @@ export function GraphDetailPage() {
     [],
   )
 
+  // EOV class options for bulk update_class; null on failure/unbound → free text.
+  useEffect(() => {
+    let cancelled = false
+    getGraphOntologyView(graphId)
+      .then((view) => {
+        if (!cancelled) setEovClasses(view.current.classes)
+      })
+      .catch(() => {
+        if (!cancelled) setEovClasses(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [graphId])
+
+  // Graph switch clears selection, explore highlight and bulk toolbar state.
+  useEffect(() => {
+    setSelection([])
+    setExploreHighlight({ nodes: [], edges: [] })
+    setBulkOp('deprecate')
+    setBulkVisibility('restricted')
+    setBulkClass(undefined)
+    setBulkPartial(false)
+  }, [graphId])
+
   const refresh = useCallback(async () => {
+    setHighlightedIds([])
+    setHighlightedEdgeIds([])
+    setExploreHighlight({ nodes: [], edges: [] })
     await load(false)
   }, [load])
 
-  const highlight = useCallback((ids: string[]) => {
-    if (ids.length === 0) return
+  const undo = useGraphUndo(graphId, {
+    onError: (error) => {
+      message.error(
+        error instanceof Error ? error.message : t('v3.namespace.pages.graph.undo.failed'),
+      )
+    },
+    onApplied: refresh,
+  })
+
+  const highlight = useCallback((ids: string[], edgeIds: string[] = []) => {
+    if (ids.length === 0 && edgeIds.length === 0) return
     setHighlightedIds(ids)
+    setHighlightedEdgeIds(edgeIds)
     if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
-    highlightTimer.current = window.setTimeout(() => setHighlightedIds([]), 2000)
+    highlightTimer.current = window.setTimeout(() => {
+      setHighlightedIds([])
+      setHighlightedEdgeIds([])
+    }, 2000)
   }, [])
+
+  // Drop selection entries whose objects no longer exist after a refresh.
+  useEffect(() => {
+    setSelection((current) => {
+      const next = current.filter(
+        (id) =>
+          nodes.some((node) => node.public_id === id) ||
+          relations.some((relation) => relation.public_id === id),
+      )
+      return next.length === current.length ? current : next
+    })
+  }, [nodes, relations])
+
+  // Post-merge jump: the resolution center links here with ?node=<canonical>.
+  const focusNodeId = params.get('node')
+  useEffect(() => {
+    if (focusNodeId === null || loading) return
+    setSelectedNodeId(focusNodeId)
+    highlight([focusNodeId])
+  }, [focusNodeId, loading, highlight])
 
   const selectedNode = nodes.find((node) => node.public_id === selectedNodeId) ?? null
   const selectedRelation =
@@ -176,11 +276,23 @@ export function GraphDetailPage() {
 
   const createConnectedRelation = async () => {
     if (connectPair === null || connectTypeId === undefined) return
+    const input = {
+      type_id: connectTypeId,
+      subject: connectPair.from.public_id,
+      object: connectPair.to.public_id,
+    }
     try {
-      await createRelation(graphId, {
-        type_id: connectTypeId,
-        subject: connectPair.from.public_id,
-        object: connectPair.to.public_id,
+      const created = await createRelation(graphId, input)
+      let currentId = created.public_id
+      undo.push({
+        label: 'create relation',
+        undo: async () => {
+          await deleteObject('relation', currentId)
+        },
+        redo: async () => {
+          const recreated = await createRelation(graphId, input)
+          currentId = recreated.public_id
+        },
       })
       message.success(t('v3.namespace.pages.graph.common.relationCreated'))
       const ids = [connectPair.from.public_id, connectPair.to.public_id]
@@ -195,6 +307,103 @@ export function GraphDetailPage() {
           : t('v3.namespace.pages.graph.common.createRelationFailed'),
       )
     }
+  }
+
+  // EntityResponse has no tag_id; resolve it from loaded nodes/tags by class.
+  const toCanvasNode = (entity: EntityResponse): GraphNode => ({
+    public_id: entity.public_id,
+    tag_id:
+      nodes.find((node) => node.public_id === entity.public_id)?.tag_id ??
+      tags.find((tag) => tag.tag_name === entity.class)?.tag_id ??
+      0,
+    class: entity.class,
+    name: entity.name,
+    properties: entity.properties,
+    visibility: entity.visibility,
+    status: entity.status,
+    confidence: entity.confidence,
+    version: entity.version,
+  })
+
+  const applyPaths = (response: GraphPathsResponse) => {
+    const pathNodes = response.paths.flatMap((path) => path.nodes)
+    const pathEdges = response.paths.flatMap((path) => path.edges)
+    setNodes((current) => mergeByPublicId(current, pathNodes.map(toCanvasNode)))
+    setRelations((current) => mergeByPublicId(current, pathEdges))
+    setExploreHighlight({
+      nodes: pathNodes.map((node) => node.public_id),
+      edges: pathEdges.map((edge) => edge.public_id),
+    })
+  }
+
+  const focusPath = (path: GraphPath) => {
+    setExploreHighlight({
+      nodes: path.nodes.map((node) => node.public_id),
+      edges: path.edges.map((edge) => edge.public_id),
+    })
+  }
+
+  const applySubgraph = (response: GraphSubgraphResponse) => {
+    setNodes((current) => mergeByPublicId(current, response.nodes.map(toCanvasNode)))
+    setRelations((current) => mergeByPublicId(current, response.edges))
+    setExploreHighlight({
+      nodes: response.nodes.map((node) => node.public_id),
+      edges: response.edges.map((edge) => edge.public_id),
+    })
+  }
+
+  const download = async (format: 'json' | 'csv') => {
+    setExporting(true)
+    try {
+      const blob = await exportGraph(graphId, format)
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `graph-${graphId}.${format}`
+      anchor.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      message.error(
+        error instanceof Error ? error.message : t('v3.namespace.pages.graph.export.failed'),
+      )
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const nodeIdSet = new Set(nodes.map((node) => node.public_id))
+  const relationIdSet = new Set(relations.map((relation) => relation.public_id))
+  const selectedNodeIds = selection.filter((id) => nodeIdSet.has(id))
+  const selectedEdgeIds = selection.filter((id) => relationIdSet.has(id))
+  const mixedSelection = selectedNodeIds.length > 0 && selectedEdgeIds.length > 0
+  const bulkTarget: 'entity' | 'relation' = selectedEdgeIds.length > 0 ? 'relation' : 'entity'
+  const bulkReady =
+    selection.length > 0 &&
+    !mixedSelection &&
+    (bulkOp !== 'update_class' ||
+      (bulkTarget === 'entity' && bulkClass !== undefined && bulkClass.trim() !== ''))
+
+  // Keep the toolbar consistent with the current selection (M5): update_class
+  // is entity-only, and patch/mode values reset when nothing is selected.
+  useEffect(() => {
+    if (selection.length === 0) {
+      setBulkOp('deprecate')
+      setBulkVisibility('restricted')
+      setBulkClass(undefined)
+      setBulkPartial(false)
+    } else if (bulkTarget === 'relation' && bulkOp === 'update_class') {
+      setBulkOp('deprecate')
+    }
+  }, [selection, bulkTarget, bulkOp])
+
+  const openBulkPreview = () => {
+    if (!bulkReady) return
+    const request: GraphBulkRequest = { op: bulkOp, target_type: bulkTarget, ids: selection }
+    if (bulkOp === 'update_visibility') request.patch = { visibility: bulkVisibility }
+    if (bulkOp === 'update_class' && bulkClass !== undefined)
+      request.patch = { class: bulkClass.trim() }
+    if ((bulkOp === 'deprecate' || bulkOp === 'delete') && bulkPartial) request.mode = 'partial'
+    setBulkRequest(request)
   }
 
   const compatibleEdges =
@@ -246,10 +455,27 @@ export function GraphDetailPage() {
               ? t('v3.namespace.pages.graph.detail.tableView')
               : t('v3.namespace.pages.graph.detail.backToCanvas')}
           </Button>
+          <Button loading={exporting} onClick={() => void download('json')}>
+            {t('v3.namespace.pages.graph.export.json')}
+          </Button>
+          <Button loading={exporting} onClick={() => void download('csv')}>
+            {t('v3.namespace.pages.graph.export.csv')}
+          </Button>
           {!disabled && (
-            <Link to={graphPath(namespaceId, 'edit', graphId)}>
-              {t('v3.namespace.pages.graph.detail.editOntology')}
-            </Link>
+            <>
+              <Link to={graphPath(namespaceId, 'resolutions', graphId)}>
+                {t('v3.namespace.pages.graph.detail.resolutionCenter')}
+              </Link>
+              <Link to={graphPath(namespaceId, 'conflicts', graphId)}>
+                {t('v3.namespace.pages.graph.detail.conflictCenter')}
+              </Link>
+              <Link to={graphPath(namespaceId, 'ontology', graphId)}>
+                {t('v3.namespace.pages.graph.detail.ontologyView')}
+              </Link>
+              <Link to={graphPath(namespaceId, 'edit', graphId)}>
+                {t('v3.namespace.pages.graph.detail.editOntology')}
+              </Link>
+            </>
           )}
         </Space>
       </div>
@@ -272,18 +498,142 @@ export function GraphDetailPage() {
                 label: t('v3.namespace.pages.graph.detail.relationsTab'),
                 children: <RelationTable graphId={graphId} edges={edges} />,
               },
+              {
+                key: 'facts',
+                label: t('v3.namespace.pages.graph.detail.factsTab'),
+                children: <FactTable graphId={graphId} namespaceId={graph.namespace_id} />,
+              },
+              {
+                key: 'events',
+                label: t('v3.namespace.pages.graph.detail.eventsTab'),
+                children: <EventTable graphId={graphId} namespaceId={graph.namespace_id} />,
+              },
             ]}
           />
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 gap-4">
-          <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] p-2">
+              <Button
+                size="small"
+                disabled={!undo.canUndo || undo.busy}
+                onClick={() => void undo.undo()}
+              >
+                {t('v3.namespace.pages.graph.undo.undo')}
+              </Button>
+              <Button
+                size="small"
+                disabled={!undo.canRedo || undo.busy}
+                onClick={() => void undo.redo()}
+              >
+                {t('v3.namespace.pages.graph.undo.redo')}
+              </Button>
+              <Button size="small" onClick={() => setPathOpen(true)}>
+                {t('v3.namespace.pages.graph.detail.pathAnalysis')}
+              </Button>
+              <Button size="small" onClick={() => setSubgraphOpen(true)}>
+                {t('v3.namespace.pages.graph.detail.subgraph')}
+              </Button>
+              {selection.length > 0 && !disabled && (
+                <>
+                  <span className="text-small text-[var(--color-text-secondary)]">
+                    {t('v3.namespace.pages.graph.bulk.toolbarCount', { count: selection.length })}
+                  </span>
+                  {mixedSelection ? (
+                    <span className="text-small text-[var(--color-warning)]">
+                      {t('v3.namespace.pages.graph.bulk.mixedSelection')}
+                    </span>
+                  ) : (
+                    <>
+                      <Select
+                        size="small"
+                        style={{ width: 150 }}
+                        value={bulkOp}
+                        onChange={setBulkOp}
+                        options={[
+                          {
+                            value: 'update_visibility',
+                            label: t('v3.namespace.pages.graph.bulk.opUpdateVisibility'),
+                          },
+                          ...(bulkTarget === 'entity'
+                            ? [
+                                {
+                                  value: 'update_class',
+                                  label: t('v3.namespace.pages.graph.bulk.opUpdateClass'),
+                                },
+                              ]
+                            : []),
+                          { value: 'deprecate', label: t('v3.namespace.pages.graph.bulk.opDeprecate') },
+                          { value: 'delete', label: t('v3.namespace.pages.graph.bulk.opDelete') },
+                        ]}
+                      />
+                      {bulkOp === 'update_visibility' && (
+                        <Select
+                          size="small"
+                          style={{ width: 120 }}
+                          value={bulkVisibility}
+                          onChange={setBulkVisibility}
+                          options={[
+                            {
+                              value: 'space',
+                              label: t('v3.namespace.pages.graph.common.visibilitySpace'),
+                            },
+                            {
+                              value: 'restricted',
+                              label: t('v3.namespace.pages.graph.common.visibilityRestricted'),
+                            },
+                          ]}
+                        />
+                      )}
+                      {bulkOp === 'update_class' &&
+                        (eovClasses !== null && eovClasses.length > 0 ? (
+                          <Select
+                            size="small"
+                            style={{ width: 150 }}
+                            placeholder={t('v3.namespace.pages.graph.detail.selectType')}
+                            value={bulkClass}
+                            onChange={setBulkClass}
+                            options={eovClasses
+                              .filter((cls) => !cls.deprecated)
+                              .map((cls) => ({ value: cls.name, label: cls.name }))}
+                          />
+                        ) : (
+                          <Input
+                            size="small"
+                            style={{ width: 150 }}
+                            placeholder={t('v3.namespace.pages.graph.detail.selectType')}
+                            value={bulkClass ?? ''}
+                            onChange={(event) => setBulkClass(event.target.value)}
+                          />
+                        ))}
+                      {(bulkOp === 'deprecate' || bulkOp === 'delete') && (
+                        <Checkbox
+                          checked={bulkPartial}
+                          onChange={(event) => setBulkPartial(event.target.checked)}
+                        >
+                          {t('v3.namespace.pages.graph.bulk.partial')}
+                        </Checkbox>
+                      )}
+                    </>
+                  )}
+                  <Button size="small" type="primary" disabled={!bulkReady} onClick={openBulkPreview}>
+                    {t('v3.namespace.pages.graph.bulk.preview')}
+                  </Button>
+                </>
+              )}
+            </div>
+            <div className="relative min-h-0 flex-1">
             <GraphCanvas
               nodes={nodes}
               edges={relations}
               selectedId={selectedNodeId ?? undefined}
               selectedEdgeId={selectedRelationId ?? undefined}
-              highlightedIds={highlightedIds}
+              selectedIds={selectedNodeIds}
+              selectedEdgeIds={selectedEdgeIds}
+              highlightedIds={[...highlightedIds, ...exploreHighlight.nodes]}
+              highlightedEdgeIds={[...highlightedEdgeIds, ...exploreHighlight.edges]}
+              onSelectionChange={setSelection}
               onSelect={(node) => {
                 setSelectedNodeId(node.public_id)
                 setSelectedRelationId(null)
@@ -343,16 +693,19 @@ export function GraphDetailPage() {
                 </div>
               </div>
             )}
+            </div>
           </div>
           <div className="w-[380px] shrink-0 overflow-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
             <GraphInspector
               graphId={graphId}
+              namespaceId={namespaceId}
               nodes={nodes}
               selectedNode={selectedNode}
               selectedRelation={selectedRelation}
               edges={edges}
               readOnly={disabled}
               onChanged={refresh}
+              onRecordUndo={undo.push}
               onRemoved={() => {
                 setSelectedNodeId(null)
                 setSelectedRelationId(null)
@@ -418,10 +771,27 @@ export function GraphDetailPage() {
             tags={tags}
             open={createOpen}
             onClose={() => setCreateOpen(false)}
-            onCreated={async (nodeId) => {
+            onCreated={async (created) => {
               setCreateOpen(false)
+              let currentId = created.public_id
+              undo.push({
+                label: 'create node',
+                undo: async () => {
+                  await deleteObject('entity', currentId)
+                },
+                redo: async () => {
+                  const recreated = await createNode(graphId, {
+                    tag_id: created.tag_id,
+                    name: created.name,
+                    ...(Object.keys(created.properties).length > 0
+                      ? { properties: created.properties }
+                      : {}),
+                  })
+                  currentId = recreated.public_id
+                },
+              })
               await refresh()
-              highlight([nodeId])
+              highlight([created.public_id])
             }}
           />
 
@@ -467,6 +837,51 @@ export function GraphDetailPage() {
           </Modal>
         </>
       )}
+
+      <PathAnalysisModal
+        graphId={graphId}
+        nodes={nodes}
+        edges={edges}
+        open={pathOpen}
+        onClose={() => {
+          setPathOpen(false)
+          setHighlightedIds([])
+          setHighlightedEdgeIds([])
+          setExploreHighlight({ nodes: [], edges: [] })
+        }}
+        onPaths={applyPaths}
+        onPathFocus={focusPath}
+        initialFrom={selectedNodeIds[0] ?? selectedNodeId ?? undefined}
+        initialTo={selectedNodeIds[1] ?? undefined}
+      />
+      <SubgraphModal
+        graphId={graphId}
+        nodes={nodes}
+        edges={edges}
+        tags={tags}
+        open={subgraphOpen}
+        onClose={() => {
+          setSubgraphOpen(false)
+          setHighlightedIds([])
+          setHighlightedEdgeIds([])
+          setExploreHighlight({ nodes: [], edges: [] })
+        }}
+        onSubgraph={applySubgraph}
+        initialStartIds={selectedNodeIds}
+      />
+      {bulkRequest !== null && (
+        <BulkPreviewModal
+          graphId={graphId}
+          request={bulkRequest}
+          nodes={nodes}
+          open
+          onClose={() => setBulkRequest(null)}
+          onExecuted={async () => {
+            setSelection([])
+            await refresh()
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -476,7 +891,7 @@ function CreateNodeModal(props: {
   tags: GraphTag[]
   open: boolean
   onClose: () => void
-  onCreated: (nodeId: string) => Promise<void> | void
+  onCreated: (created: GraphNode) => Promise<void> | void
 }) {
   const { t } = useTranslation('pages')
   const { message } = App.useApp()
@@ -496,7 +911,7 @@ function CreateNodeModal(props: {
     try {
       const created = await createNode(props.graphId, { tag_id: tagId, name: name.trim() })
       message.success(t('v3.namespace.pages.graph.common.nodeCreated'))
-      await props.onCreated(created.public_id)
+      await props.onCreated(created)
     } catch (error) {
       message.error(
         error instanceof Error
@@ -557,6 +972,38 @@ function mergeByPublicId<T extends { public_id: string }>(current: T[], incoming
   return [...map.values()]
 }
 
+/** Client-side visibility filter shared by the table tabs (task 3.2 ruling 10). */
+function VisibilityFilter(props: {
+  value: string | undefined
+  onChange: (value: string | undefined) => void
+}) {
+  const { t } = useTranslation('pages')
+  return (
+    <Select
+      allowClear
+      placeholder={t('v3.namespace.pages.graph.detail.filterByVisibility')}
+      style={{ width: 150 }}
+      value={props.value}
+      onChange={props.onChange}
+      options={[
+        { value: 'space', label: t('v3.namespace.pages.graph.common.visibilitySpace') },
+        { value: 'restricted', label: t('v3.namespace.pages.graph.common.visibilityRestricted') },
+      ]}
+    />
+  )
+}
+
+function VisibilityTag(props: { value: string }) {
+  const { t } = useTranslation('pages')
+  return (
+    <Tag color={props.value === 'restricted' ? 'gold' : 'default'}>
+      {props.value === 'restricted'
+        ? t('v3.namespace.pages.graph.common.visibilityRestricted')
+        : t('v3.namespace.pages.graph.common.visibilitySpace')}
+    </Tag>
+  )
+}
+
 function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
   const { graphId, edges } = props
   const { t } = useTranslation('pages')
@@ -566,6 +1013,7 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
   const [subject, setSubject] = useState<string | undefined>()
   const [object, setObject] = useState<string | undefined>()
   const [typeId, setTypeId] = useState<number | undefined>()
+  const [visibilityFilter, setVisibilityFilter] = useState<string | undefined>()
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
@@ -638,6 +1086,7 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
             onChange={setTypeId}
             options={edges.map((edge) => ({ value: edge.edge_id, label: edge.name }))}
           />
+          <VisibilityFilter value={visibilityFilter} onChange={setVisibilityFilter} />
         </Space>
       }
     >
@@ -645,7 +1094,9 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
         rowKey="public_id"
         size="small"
         loading={loading}
-        dataSource={relations}
+        dataSource={relations.filter(
+          (relation) => visibilityFilter === undefined || relation.visibility === visibilityFilter,
+        )}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
         columns={[
           { title: t('v3.namespace.pages.graph.common.relationType'), dataIndex: 'type' },
@@ -667,6 +1118,11 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
             ),
           },
           {
+            title: t('v3.namespace.pages.graph.common.visibility'),
+            dataIndex: 'visibility',
+            render: (value: string) => <VisibilityTag value={value} />,
+          },
+          {
             title: t('v3.namespace.pages.graph.detail.effectivePeriod'),
             render: (_, row) =>
               `${row.valid_from.slice(0, 10)} ~ ${
@@ -678,6 +1134,273 @@ function RelationTable(props: { graphId: string; edges: GraphEdge[] }) {
         ]}
         locale={{
           emptyText: <Empty description={t('v3.namespace.pages.graph.detail.emptyRelations')} />,
+        }}
+      />
+    </Card>
+  )
+}
+
+/** Fact table with subject/predicate/time filters; reads the namespace fact API. */
+function FactTable(props: { graphId: string; namespaceId: string }) {
+  const { graphId, namespaceId } = props
+  const { t } = useTranslation('pages')
+  const { message } = App.useApp()
+  const [facts, setFacts] = useState<FactResponse[]>([])
+  const [nodes, setNodes] = useState<GraphNode[]>([])
+  const [subject, setSubject] = useState<string | undefined>()
+  const [predicate, setPredicate] = useState('')
+  const [includeDeprecated, setIncludeDeprecated] = useState(false)
+  const [visibilityFilter, setVisibilityFilter] = useState<string | undefined>()
+  const [asOf, setAsOf] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [page, nodePage] = await Promise.all([
+        listFacts(namespaceId, {
+          subjectId: subject,
+          predicate: predicate.trim() === '' ? undefined : predicate.trim(),
+          includeDeprecated,
+          asOf: asOf === '' ? undefined : new Date(`${asOf}T23:59:59.999Z`).toISOString(),
+        }),
+        listNodes(graphId, { limit: 200 }),
+      ])
+      setFacts(page.items)
+      setNodes(nodePage.items)
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.detail.loadFactsFailed'),
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [graphId, namespaceId, subject, predicate, includeDeprecated, asOf, message, t])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  return (
+    <Card
+      title={t('v3.namespace.pages.graph.detail.factTableTitle')}
+      extra={
+        <Space wrap>
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder={t('v3.namespace.pages.graph.detail.subjectPlaceholder')}
+            style={{ width: 220 }}
+            value={subject}
+            onChange={setSubject}
+            options={nodes.map((node) => ({
+              value: node.public_id,
+              label: t('v3.namespace.pages.graph.common.nodeOption', {
+                name: node.name,
+                class: node.class,
+              }),
+            }))}
+          />
+          <Input
+            allowClear
+            placeholder={t('v3.namespace.pages.graph.detail.predicatePlaceholder')}
+            style={{ width: 160 }}
+            value={predicate}
+            onChange={(event) => setPredicate(event.target.value)}
+          />
+          <Input
+            type="date"
+            style={{ width: 160 }}
+            value={asOf}
+            onChange={(event) => setAsOf(event.target.value)}
+          />
+          <Checkbox
+            checked={includeDeprecated}
+            onChange={(event) => setIncludeDeprecated(event.target.checked)}
+          >
+            {t('v3.namespace.pages.graph.detail.includeDeprecated')}
+          </Checkbox>
+          <VisibilityFilter value={visibilityFilter} onChange={setVisibilityFilter} />
+        </Space>
+      }
+    >
+      <Table
+        rowKey="public_id"
+        size="small"
+        loading={loading}
+        dataSource={facts.filter(
+          (fact) => visibilityFilter === undefined || fact.visibility === visibilityFilter,
+        )}
+        pagination={{ pageSize: 20, hideOnSinglePage: true }}
+        columns={[
+          { title: t('v3.namespace.pages.graph.knowledge.predicate'), dataIndex: 'predicate' },
+          {
+            title: t('v3.namespace.pages.graph.knowledge.value'),
+            render: (_, row: FactResponse) => formatFactValue(row.value),
+          },
+          {
+            title: t('v3.namespace.pages.graph.detail.subjectColumn'),
+            render: (_, row: FactResponse) =>
+              nodes.find((node) => node.public_id === row.subject)?.name ?? row.subject,
+          },
+          {
+            title: t('v3.namespace.pages.graph.detail.effectivePeriod'),
+            render: (_, row: FactResponse) =>
+              `${row.valid_from.slice(0, 10)} ~ ${
+                row.valid_to
+                  ? row.valid_to.slice(0, 10)
+                  : t('v3.namespace.pages.graph.detail.present')
+              }`,
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.status'),
+            dataIndex: 'status',
+            render: (value: string) => (
+              <Tag color={value === 'published' ? 'green' : 'gold'}>{statusLabel(value)}</Tag>
+            ),
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.visibility'),
+            dataIndex: 'visibility',
+            render: (value: string) => <VisibilityTag value={value} />,
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.versionLabel'),
+            dataIndex: 'version',
+          },
+        ]}
+        locale={{
+          emptyText: <Empty description={t('v3.namespace.pages.graph.detail.emptyFacts')} />,
+        }}
+      />
+    </Card>
+  )
+}
+
+/** Event table with subject/time filters; as_of means occurred_at <= t. */
+function EventTable(props: { graphId: string; namespaceId: string }) {
+  const { graphId, namespaceId } = props
+  const { t } = useTranslation('pages')
+  const { message } = App.useApp()
+  const [events, setEvents] = useState<EventResponse[]>([])
+  const [nodes, setNodes] = useState<GraphNode[]>([])
+  const [subject, setSubject] = useState<string | undefined>()
+  const [includeDeprecated, setIncludeDeprecated] = useState(false)
+  const [visibilityFilter, setVisibilityFilter] = useState<string | undefined>()
+  const [asOf, setAsOf] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [page, nodePage] = await Promise.all([
+        listEvents(namespaceId, {
+          subjectId: subject,
+          includeDeprecated,
+          asOf: asOf === '' ? undefined : new Date(`${asOf}T23:59:59.999Z`).toISOString(),
+        }),
+        listNodes(graphId, { limit: 200 }),
+      ])
+      setEvents(page.items)
+      setNodes(nodePage.items)
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('v3.namespace.pages.graph.detail.loadEventsFailed'),
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [graphId, namespaceId, subject, includeDeprecated, asOf, message, t])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  return (
+    <Card
+      title={t('v3.namespace.pages.graph.detail.eventTableTitle')}
+      extra={
+        <Space wrap>
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder={t('v3.namespace.pages.graph.detail.subjectPlaceholder')}
+            style={{ width: 220 }}
+            value={subject}
+            onChange={setSubject}
+            options={nodes.map((node) => ({
+              value: node.public_id,
+              label: t('v3.namespace.pages.graph.common.nodeOption', {
+                name: node.name,
+                class: node.class,
+              }),
+            }))}
+          />
+          <Input
+            type="date"
+            style={{ width: 160 }}
+            value={asOf}
+            onChange={(event) => setAsOf(event.target.value)}
+          />
+          <Checkbox
+            checked={includeDeprecated}
+            onChange={(event) => setIncludeDeprecated(event.target.checked)}
+          >
+            {t('v3.namespace.pages.graph.detail.includeDeprecated')}
+          </Checkbox>
+          <VisibilityFilter value={visibilityFilter} onChange={setVisibilityFilter} />
+        </Space>
+      }
+    >
+      <Table
+        rowKey="public_id"
+        size="small"
+        loading={loading}
+        dataSource={events.filter(
+          (event) => visibilityFilter === undefined || event.visibility === visibilityFilter,
+        )}
+        pagination={{ pageSize: 20, hideOnSinglePage: true }}
+        columns={[
+          { title: t('v3.namespace.pages.graph.knowledge.eventType'), dataIndex: 'event_type' },
+          {
+            title: t('v3.namespace.pages.graph.knowledge.occurredAt'),
+            dataIndex: 'occurred_at',
+            render: (value: string) => new Date(value).toLocaleString(),
+          },
+          {
+            title: t('v3.namespace.pages.graph.detail.subjectColumn'),
+            render: (_, row: EventResponse) =>
+              nodes.find((node) => node.public_id === row.subject)?.name ?? row.subject,
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.properties'),
+            render: (_, row: EventResponse) => JSON.stringify(row.properties),
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.status'),
+            dataIndex: 'status',
+            render: (value: string) => (
+              <Tag color={value === 'published' ? 'green' : 'gold'}>{statusLabel(value)}</Tag>
+            ),
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.visibility'),
+            dataIndex: 'visibility',
+            render: (value: string) => <VisibilityTag value={value} />,
+          },
+          {
+            title: t('v3.namespace.pages.graph.common.versionLabel'),
+            dataIndex: 'version',
+          },
+        ]}
+        locale={{
+          emptyText: <Empty description={t('v3.namespace.pages.graph.detail.emptyEvents')} />,
         }}
       />
     </Card>

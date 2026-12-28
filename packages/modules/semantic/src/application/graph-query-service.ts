@@ -1,5 +1,6 @@
 import { AppError } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
+import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import type { Entity } from "../domain/entity.js";
 import type { Relation } from "../domain/relation.js";
 import type { GraphRepository } from "./graph-ports.js";
@@ -7,6 +8,7 @@ import type {
   GraphDirection,
   GraphNodeDetail,
   GraphQueryRepository,
+  GraphReadAcl,
   GraphSubgraph,
   NeighborInput,
 } from "./graph-query-ports.js";
@@ -20,38 +22,73 @@ export class GraphQueryService {
   constructor(
     private readonly graphs: GraphRepository,
     private readonly query: GraphQueryRepository,
+    private readonly authority: GraphReadContextAuthority,
   ) {}
 
+  /** Fail-closed: only a genuine issued context bound to this graph's space passes. */
+  private acl(ctx: AuthorizedGraphReadContext, graph: { namespaceId: Id }): GraphReadAcl {
+    const readFilter = this.authority.verify(ctx, {
+      orgId: ctx.orgId,
+      namespaceId: graph.namespaceId,
+    });
+    return { readFilter, caller: ctx.caller };
+  }
+
+  /** Authenticity gate that stays fail-closed even for null/undefined contexts. */
+  private authenticate(ctx: AuthorizedGraphReadContext): void {
+    this.authority.verify(ctx, {
+      orgId: ctx?.orgId ?? 0,
+      namespaceId: ctx?.namespaceId ?? 0,
+    });
+  }
+
   async listNodes(
-    orgId: Id,
+    ctx: AuthorizedGraphReadContext,
     graphPublicId: string,
-    input: { q: string | undefined; tagId: Id | undefined; cursor: string | undefined; limit: number },
+    input: {
+      q: string | undefined;
+      tagIds: Id[] | undefined;
+      asOf: Date | undefined;
+      cursor: string | undefined;
+      limit: number;
+    },
   ): Promise<Page<Entity>> {
-    const graph = await requireGraph(this.graphs, orgId, graphPublicId);
+    this.authenticate(ctx);
+    const graph = await requireGraph(this.graphs, ctx.orgId, graphPublicId);
     return this.query.listNodes({
-      orgId,
+      ...this.acl(ctx, graph),
+      orgId: ctx.orgId,
       namespaceId: graph.namespaceId,
       q: input.q,
-      tagId: input.tagId,
+      tagIds: input.tagIds,
+      asOf: input.asOf,
       cursor: input.cursor,
       limit: clampLimit(input.limit, 200),
     });
   }
 
-  async node(orgId: Id, graphPublicId: string, publicId: string): Promise<GraphNodeDetail> {
-    const graph = await requireGraph(this.graphs, orgId, graphPublicId);
-    const node = await this.query.findNode(orgId, graph.namespaceId, publicId);
+  async node(
+    ctx: AuthorizedGraphReadContext,
+    graphPublicId: string,
+    publicId: string,
+  ): Promise<GraphNodeDetail> {
+    this.authenticate(ctx);
+    const graph = await requireGraph(this.graphs, ctx.orgId, graphPublicId);
+    const acl = this.acl(ctx, graph);
+    const node = await this.query.findNode(ctx.orgId, graph.namespaceId, publicId, acl);
     if (node === undefined) {
       throw new AppError("not_found", 404, "node not found");
     }
     const { outgoing, incoming } = await this.query.relationsForNode({
-      orgId,
+      ...acl,
+      orgId: ctx.orgId,
       namespaceId: graph.namespaceId,
       entityId: node.id,
       asOf: null,
     });
     const evidence = await this.query.evidenceFor({
-      orgId,
+      ...acl,
+      orgId: ctx.orgId,
       namespaceId: graph.namespaceId,
       targets: [
         { type: "entity", id: node.id },
@@ -65,7 +102,7 @@ export class GraphQueryService {
   }
 
   async listRelations(
-    orgId: Id,
+    ctx: AuthorizedGraphReadContext,
     graphPublicId: string,
     input: {
       subject: string | undefined;
@@ -76,9 +113,11 @@ export class GraphQueryService {
       limit: number;
     },
   ): Promise<Page<Relation>> {
-    const graph = await requireGraph(this.graphs, orgId, graphPublicId);
+    this.authenticate(ctx);
+    const graph = await requireGraph(this.graphs, ctx.orgId, graphPublicId);
     return this.query.listRelations({
-      orgId,
+      ...this.acl(ctx, graph),
+      orgId: ctx.orgId,
       namespaceId: graph.namespaceId,
       subject: input.subject,
       object: input.object,
@@ -90,7 +129,7 @@ export class GraphQueryService {
   }
 
   async neighbors(
-    orgId: Id,
+    ctx: AuthorizedGraphReadContext,
     graphPublicId: string,
     nodePublicId: string,
     input: {
@@ -101,8 +140,10 @@ export class GraphQueryService {
       limit: number | undefined;
     },
   ): Promise<GraphSubgraph> {
-    const graph = await requireGraph(this.graphs, orgId, graphPublicId);
-    const node = await this.query.findNode(orgId, graph.namespaceId, nodePublicId);
+    this.authenticate(ctx);
+    const graph = await requireGraph(this.graphs, ctx.orgId, graphPublicId);
+    const acl = this.acl(ctx, graph);
+    const node = await this.query.findNode(ctx.orgId, graph.namespaceId, nodePublicId, acl);
     if (node === undefined) {
       throw new AppError("not_found", 404, "node not found");
     }
@@ -112,7 +153,8 @@ export class GraphQueryService {
     }
     const limit = clampLimit(input.limit ?? 200, MAX_TRAVERSAL_NODES);
     const params: NeighborInput = {
-      orgId,
+      ...acl,
+      orgId: ctx.orgId,
       namespaceId: graph.namespaceId,
       nodeId: node.id,
       depth,

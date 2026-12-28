@@ -18,8 +18,9 @@ export interface GraphOntologyView {
 }
 
 /**
- * Tag/edge edits for one graph. Every write bumps the ontology version; the
- * graph's version is display-only and never a data snapshot.
+ * Tag/edge edits for one graph. Every write bumps the ontology version and
+ * appends a local_change EOV in the same transaction; the graph's version is
+ * display-only and never a data snapshot.
  */
 export class GraphOntologyService {
   constructor(private readonly transactions: GraphTransactions) {}
@@ -37,9 +38,11 @@ export class GraphOntologyService {
     name: string;
     description: string;
     properties: OntologyPropertyInput[];
+    actorId: Id;
   }): Promise<GraphTagView> {
-    return this.transactions.run(async ({ graphs, ontologies }) => {
+    return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       const cls = await ontologies.createClass({
         ontologyId: graph.ontologyId,
         name: requireName(input.name, "tag name"),
@@ -47,6 +50,7 @@ export class GraphOntologyService {
         properties: input.properties,
       });
       await ontologies.bumpVersion(graph.ontologyId);
+      await binding.rebind(graph, "local_change", input.actorId);
       return {
         tag: cls,
         properties: await propertiesOf(ontologies, graph.ontologyId, cls.id),
@@ -61,9 +65,11 @@ export class GraphOntologyService {
     name: string | undefined;
     description: string | undefined;
     properties: OntologyPropertyInput[] | undefined;
+    actorId: Id;
   }): Promise<GraphTagView> {
-    return this.transactions.run(async ({ graphs, ontologies }) => {
+    return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       const updated = await ontologies.updateClass({
         ontologyId: graph.ontologyId,
         classId: input.tagId,
@@ -75,6 +81,7 @@ export class GraphOntologyService {
         throw new AppError("not_found", 404, "tag not found");
       }
       await ontologies.bumpVersion(graph.ontologyId);
+      await binding.rebind(graph, "local_change", input.actorId);
       return {
         tag: updated,
         properties: await propertiesOf(ontologies, graph.ontologyId, updated.id),
@@ -82,9 +89,10 @@ export class GraphOntologyService {
     });
   }
 
-  deleteTag(input: { orgId: Id; graphPublicId: string; tagId: Id }): Promise<void> {
-    return this.transactions.run(async ({ graphs, ontologies }) => {
+  deleteTag(input: { orgId: Id; graphPublicId: string; tagId: Id; actorId: Id }): Promise<void> {
+    return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       if (await ontologies.classInUse(input.tagId)) {
         throw new AppError("conflict", 409, "tag is used by entities");
       }
@@ -92,6 +100,7 @@ export class GraphOntologyService {
         throw new AppError("not_found", 404, "tag not found");
       }
       await ontologies.bumpVersion(graph.ontologyId);
+      await binding.rebind(graph, "local_change", input.actorId);
     });
   }
 
@@ -101,9 +110,11 @@ export class GraphOntologyService {
     name: string;
     subjectTagId: Id | null;
     objectTagId: Id | null;
+    actorId: Id;
   }): Promise<OntologyRelation> {
-    return this.transactions.run(async ({ graphs, ontologies }) => {
+    return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       await requireClasses(ontologies, graph.ontologyId, [
         input.subjectTagId,
         input.objectTagId,
@@ -115,6 +126,7 @@ export class GraphOntologyService {
         objectClassId: input.objectTagId,
       });
       await ontologies.bumpVersion(graph.ontologyId);
+      await binding.rebind(graph, "local_change", input.actorId);
       return relation;
     });
   }
@@ -125,9 +137,11 @@ export class GraphOntologyService {
     edgeId: Id;
     subjectTagId: Id | null;
     objectTagId: Id | null;
+    actorId: Id;
   }): Promise<OntologyRelation> {
-    return this.transactions.run(async ({ graphs, ontologies }) => {
+    return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       await requireClasses(ontologies, graph.ontologyId, [
         input.subjectTagId,
         input.objectTagId,
@@ -142,13 +156,15 @@ export class GraphOntologyService {
         throw new AppError("not_found", 404, "edge not found");
       }
       await ontologies.bumpVersion(graph.ontologyId);
+      await binding.rebind(graph, "local_change", input.actorId);
       return updated;
     });
   }
 
-  deleteEdge(input: { orgId: Id; graphPublicId: string; edgeId: Id }): Promise<void> {
-    return this.transactions.run(async ({ graphs, ontologies }) => {
+  deleteEdge(input: { orgId: Id; graphPublicId: string; edgeId: Id; actorId: Id }): Promise<void> {
+    return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       if (await ontologies.relationInUse(input.edgeId)) {
         throw new AppError("conflict", 409, "edge is used by relations");
       }
@@ -156,6 +172,7 @@ export class GraphOntologyService {
         throw new AppError("not_found", 404, "edge not found");
       }
       await ontologies.bumpVersion(graph.ontologyId);
+      await binding.rebind(graph, "local_change", input.actorId);
     });
   }
 
@@ -163,11 +180,14 @@ export class GraphOntologyService {
     orgId: Id;
     graphPublicId: string;
     template: GraphTemplate;
+    actorId: Id;
   }): Promise<void> {
-    return this.transactions.run(async ({ graphs, ontologies }) => {
+    return this.transactions.run(async ({ graphs, ontologies, binding }) => {
       const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
+      await binding.lockGraph(graph.id);
       await applyTemplate(ontologies, graph.ontologyId, input.template);
       await ontologies.bumpVersion(graph.ontologyId);
+      await binding.rebind(graph, "local_change", input.actorId);
     });
   }
 

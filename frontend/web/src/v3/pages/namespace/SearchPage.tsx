@@ -61,7 +61,16 @@ const DEGRADED_REASONS: readonly RetrievalDegradationName[] = [
   'all_retrievers_failed',
   'mode_fast_fallback',
   'qa_unavailable',
+  'graph_unavailable',
+  'index_stale_fallback',
 ]
+
+const GRAPH_KIND_LABEL_KEYS = {
+  entity: 'v3.namespace.pages.search.graphKind.entity',
+  relation: 'v3.namespace.pages.search.graphKind.relation',
+  fact: 'v3.namespace.pages.search.graphKind.fact',
+  event: 'v3.namespace.pages.search.graphKind.event',
+} as const
 
 function reasonOf(caught: unknown, fallback: string): string {
   return caught instanceof Error && caught.message !== '' ? caught.message : fallback
@@ -1027,6 +1036,41 @@ export function SearchPage(): ReactNode {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
                   <Typography.Text strong>{item.question}</Typography.Text>
                   <SearchResultContent item={item} />
+                </div>
+              </Card>
+            )
+          }
+          if (item.kind !== 'passage') {
+            return (
+              <Card
+                key={`${item.kind}-${item.public_id}-${index}`}
+                size="small"
+                title={
+                  <Tag color="purple" style={{ marginInlineEnd: 0 }}>
+                    {t(GRAPH_KIND_LABEL_KEYS[item.kind])}
+                  </Tag>
+                }
+                extra={
+                  <Typography.Text type="secondary">
+                    {t('v3.namespace.pages.search.score', {
+                      score: item.scores.final.toFixed(2),
+                    })}
+                  </Typography.Text>
+                }
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
+                  <Typography.Text strong>{item.title}</Typography.Text>
+                  <SearchResultContent item={item} />
+                  {item.evidence.length > 0 && (
+                    <Space size="small" wrap>
+                      <Typography.Text type="secondary">
+                        {t('v3.namespace.pages.search.evidence')}
+                      </Typography.Text>
+                      {item.evidence.map((evidence) => (
+                        <Tag key={evidence.public_id}>{evidence.type}</Tag>
+                      ))}
+                    </Space>
+                  )}
                 </div>
               </Card>
             )

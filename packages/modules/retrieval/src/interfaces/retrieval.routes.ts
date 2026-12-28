@@ -66,6 +66,9 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
         ...(body.include_evidence === undefined
           ? {}
           : { includeEvidence: body.include_evidence }),
+        ...(body.knowledge_types === undefined
+          ? {}
+          : { knowledgeTypes: body.knowledge_types }),
       });
       return internalResponse(result);
     });
@@ -101,6 +104,9 @@ export function registerRetrievalRoutes(app: AppServer, deps: RetrievalRouteDeps
       ...(body.include_evidence === undefined
         ? {}
         : { includeEvidence: body.include_evidence }),
+      ...(body.knowledge_types === undefined
+        ? {}
+        : { knowledgeTypes: body.knowledge_types }),
     });
     const namespacePublicIds = await deps.spaces.publicIds(
       principal.orgId,
@@ -129,6 +135,17 @@ function publicItem(
       scores: item.scores,
     };
   }
+  if (item.kind !== "passage") {
+    return {
+      kind: item.kind,
+      public_id: item.publicId,
+      namespace_id: namespaceId,
+      title: item.title,
+      content: item.content,
+      scores: item.scores,
+      evidence: evidence(item.evidence),
+    };
+  }
   return {
     kind: "passage",
     passage_public_id: item.passagePublicId,
@@ -155,6 +172,17 @@ function internalItem(item: RetrievalItem): InternalRetrievalItemResponse {
       question: item.question,
       content: item.content,
       scores: item.scores,
+    };
+  }
+  if (item.kind !== "passage") {
+    return {
+      kind: item.kind,
+      public_id: item.publicId,
+      namespace_id: item.namespaceId,
+      title: item.title,
+      content: item.content,
+      scores: item.scores,
+      evidence: evidence(item.evidence),
     };
   }
   return {

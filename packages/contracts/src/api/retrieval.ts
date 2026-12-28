@@ -8,6 +8,15 @@ export const retrievalModeSchema = z.enum([
   "agentic",
 ]);
 
+/** Knowledge kinds the caller wants; absent = all kinds. */
+export const retrievalKnowledgeTypeSchema = z.enum([
+  "document",
+  "entity",
+  "relation",
+  "fact",
+  "event",
+]);
+
 /** Public request: namespace public ids and the query. Org comes from the credential. */
 export const retrievalQuerySchema = z.object({
   namespace_id: z.string().min(1),
@@ -15,6 +24,7 @@ export const retrievalQuerySchema = z.object({
   mode: retrievalModeSchema.optional(),
   top_k: z.number().int().min(1).max(100).optional(),
   include_evidence: z.boolean().optional(),
+  knowledge_types: z.array(retrievalKnowledgeTypeSchema).min(1).optional(),
 });
 
 /** Internal request: numeric ids plus the ACL subject, no bearer token. */
@@ -27,6 +37,7 @@ export const internalRetrievalQuerySchema = z.object({
   mode: retrievalModeSchema.optional(),
   top_k: z.number().int().min(1).max(100).optional(),
   include_evidence: z.boolean().optional(),
+  knowledge_types: z.array(retrievalKnowledgeTypeSchema).min(1).optional(),
 });
 
 export type RetrievalQueryRequest = z.infer<typeof retrievalQuerySchema>;
@@ -39,7 +50,9 @@ export type RetrievalDegradationName =
   | "timeout_partial"
   | "all_retrievers_failed"
   | "mode_fast_fallback"
-  | "qa_unavailable";
+  | "qa_unavailable"
+  | "graph_unavailable"
+  | "index_stale_fallback";
 
 export interface RetrievalScores {
   recall: number;
@@ -100,10 +113,22 @@ export interface RetrievalQaItemResponse {
   scores: RetrievalScores;
 }
 
+/** Graph knowledge hit; evidence carries anchors only, never raw content. */
+export interface RetrievalGraphItemResponse {
+  kind: "entity" | "relation" | "fact" | "event";
+  public_id: string;
+  namespace_id: string;
+  title: string;
+  content: string;
+  scores: RetrievalScores;
+  evidence: RetrievalEvidenceResponse[];
+}
+
 /** Public item: no internal auto-increment ids leave the boundary. */
 export type RetrievalItemResponse =
   | RetrievalPassageItemResponse
-  | RetrievalQaItemResponse;
+  | RetrievalQaItemResponse
+  | RetrievalGraphItemResponse;
 
 export interface RetrievalQueryResponse {
   mode: "semantic" | "exact";
@@ -141,10 +166,21 @@ export interface InternalRetrievalQaItemResponse {
   scores: RetrievalScores;
 }
 
+export interface InternalRetrievalGraphItemResponse {
+  kind: "entity" | "relation" | "fact" | "event";
+  public_id: string;
+  namespace_id: number;
+  title: string;
+  content: string;
+  scores: RetrievalScores;
+  evidence: RetrievalEvidenceResponse[];
+}
+
 /** Internal item keeps numeric ids for Context and other in-cluster callers. */
 export type InternalRetrievalItemResponse =
   | InternalRetrievalPassageItemResponse
-  | InternalRetrievalQaItemResponse;
+  | InternalRetrievalQaItemResponse
+  | InternalRetrievalGraphItemResponse;
 
 export interface InternalRetrievalQueryResponse {
   mode: "semantic" | "exact";

@@ -33,7 +33,7 @@ class FakeDriver implements ModelDriver {
   async chat(input: {
     model: string;
     messages: ChatMessage[];
-  }): Promise<ChatResult> {
+  }): Promise<Omit<ChatResult, "profileId">> {
     this.chatCalls.push({ model: input.model, messages: input.messages });
     if (this.failModels.has(input.model)) {
       throw new Error(`upstream failed for ${input.model}`);
@@ -177,6 +177,7 @@ describe.skipIf(!url)("model gateway", () => {
     await usage.flush();
 
     expect(result.content).toBe("answer from gpt-primary");
+    expect(result.profileId).toBe(profileId);
     expect(driver.chatCalls[0]!.model).toBe("gpt-primary");
     const usageRow = await repository.usageFor(orgId, profileId, periodStart(new Date()));
     expect(usageRow).toEqual({ tokensIn: 1_000, tokensOut: 500, cost: 0.002 });
@@ -293,6 +294,8 @@ describe.skipIf(!url)("model gateway", () => {
     await usage.flush();
 
     expect(result.content).toBe("answer from gpt-backup");
+    // Audit must reflect the profile that actually answered, not the primary.
+    expect(result.profileId).toBe(fallbackId);
     expect(driver.chatCalls.map((call) => call.model)).toEqual(["gpt-primary", "gpt-backup"]);
     const rows = await calls();
     expect(rows).toHaveLength(2);

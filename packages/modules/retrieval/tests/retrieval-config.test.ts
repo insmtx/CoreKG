@@ -3,6 +3,7 @@ import {
   DEFAULT_RETRIEVAL_CONFIG,
   resolveRetrievalConfig,
 } from "../src/domain/retrieval-config.js";
+import { DEFAULT_INTENT_WEIGHTS } from "../src/domain/intent-weights.js";
 
 describe("resolveRetrievalConfig", () => {
   it("uses defaults when env is empty", () => {
@@ -23,6 +24,8 @@ describe("resolveRetrievalConfig", () => {
       rrfK: 20,
       rrfSemanticWeight: 0.8,
       rrfKeywordWeight: 0.2,
+      rrfGraphWeight: 0.5,
+      intentWeights: DEFAULT_INTENT_WEIGHTS,
       vectorSimilarityThreshold: 0.45,
       candidateLimit: 80,
       rerankCandidates: 30,

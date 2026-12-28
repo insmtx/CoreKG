@@ -78,6 +78,10 @@ CoreKG — 知识库 / RAG 对话服务。**统一使用 TypeScript + Singer Fra
 - Agent 记忆（2026-12-20，同一设计 §6.3/§10）：新增业务包 `memory`（`@corekg/memory`：`memory_items`、`memory_versions`、条件 `memory_vectors`（embedding 多版本投影/重建），四作用域写入/召回/遗忘）；`agents` 一等资源归 `chat`；表由迁移 `v3.4_0002__create_agent_memory.sql` 一次建齐；异步任务走 worker 队列 `memory`（`memory_extract`/`memory_reembed`）与 `maintenance`（`memory_compaction`）。
 - 插件存储与运行时（2026-12-20，同一设计 §6.1/§9）：扩展 `plugin`（服务登记、作用域哈希令牌 `ckp_`、运行时路由 `/v3/plugin-runtime/v1/namespaces/:ns`、查询源声明与 `PluginServiceDirectory`/`PluginServiceInvoker` Port）与 `storage`（插件托管文件 `owner_kind='plugin'`、带索引 JSON 集合、配额默认 100MiB/10000 记录可按插件/集合覆盖）；迁移 `v3.4_0003__create_plugin_storage.sql` 建五表（`plugin_services`/`plugin_service_tokens` 归 `plugin`，`plugin_collections`/`plugin_records`/`plugin_storage_quotas` 归 `storage`）；环境变量 `PLUGIN_ALLOWED_HOSTS`（私网回调白名单）与 `PLUGIN_CALLBACK_SECRET`（回调 HMAC 签名）；插件不获得核心 DB 连接或桶凭据，鉴权/配额拒绝写审计。
 - 联邦查询（2026-12-20，同一设计 §6.4/§11）：新增业务包 `query`（`@corekg/query`：`query_sources`、`query_runs`、`query_saved_results`，迁移 `v3.4_0004__create_query_federation.sql`）；七种源 kind（`internal_knowledge`/`internal_memory`/`database_connection`/`object_files`/`olap`/`saas_api`/`plugin`），`single` 单目标、`aggregate` 1..8 目标分别执行（并发 4），不做跨源 JOIN；执行限额默认 15s / 最长 60s / 1000 行 / 5MiB，执行记录只存摘要、哈希与计数，不存 SQL/参数/结果原文；`saas_api` 源只存公网 http(s) endpoint 与 `secret_ref`（须 `SOURCE_*` 环境变量引用，请求带 SSRF 防护），`plugin` 源经 `plugin` 模块 HMAC 回调（密钥 `PLUGIN_CALLBACK_SECRET`）调用已登记服务，均不落明文凭据；结果仅在显式保存时落 `storage_files` 表格快照 + catalog 资产与血缘；事件 `query.run.executed`/`query.result.saved`。
+- 图谱核心能力阶段 0 / P0（2026-12-27，设计 `docs/superpowers/specs/2026-12-26-graph-core-capabilities-design.md`）：迁移 `v3.6_0002`（本体家族/不可变 EOV/绑定）、`v3.6_0003`（`entity_operations`/changes）、`v3.6_0004`（操作日志守卫）；`OntologyResolverPort` 按逻辑 key 解析 EOV 快照，`EffectiveOntologyBindingPort` 生成/升级/回滚绑定并启动回填既有图谱，旧对象写入统一按绑定 EOV 校验并写 `effective_ontology_version_id`；`EntityOperationService` 原子合并/拆分/条件撤销与幂等重放；`EntityRevisionStorePort` 与 `GraphEventPublisher`（框架幂等 Outbox）及图谱事件 schema；P0 授权上下文与查询 ACL/证据 ACL 下推。
+- 图谱核心能力阶段 1（2026-12-27）：迁移 `v3.6_0005`（消歧治理列）、`v3.6_0006`（`fact_revisions`/`event_revisions` + GiST 排他/current 唯一）、`v3.6_0007`（条件 pgvector `graph_search_vectors`）；别名 API、可解释 1–6 层消歧候选与 `graph.resolve` 队列、合并/拆分/撤销路由与前端消歧中心、事实/事件修订/时间线/双时间查询/冲突中心与前端、`GraphSearchPort` 初版（授权上下文、ACL/live 下推、版本/哈希复核、`index_stale_fallback`）与 `graph.index` 队列/消费者、写路径 Outbox 补齐；阶段 1 `make check` 全过。
+- 图谱核心能力阶段 2（2026-12-28）：迁移 `v3.6_0008`–`v3.6_0011`（本体管理/规则 DSL、抽取 run 快照与实际输出/块、候选治理/证据映射、发布记录扩展）；通用本体管理 `/v3/ontologies*`、声明式规则 DSL、图谱有效本体视图与升级预览/接受/回滚、抽取 run 快照/块进度/块级重试/参数、逐候选证据核验（Unicode Code Point 偏移）/候选编辑/发布映射、发布记录快照/恢复/差异/对象历史/硬删、审核角色与禁止自审配置；组织级本体管理（家族视图/类树）与图谱本体（本地 Tag/Edge 编辑）/抽取/审核/发布记录恢复前端闭环；阶段 2 `make check` 全过。阶段 3 起按蓝图继续图探索/检索/MCP 等能力。
+- 产品关系与仓库形态（2026-12-28，ADR `docs/decisions/2026-12-28-insgraph-independent-repo-submodule.md`）：InsGraph 是独立 Git 仓库（`github.com/insmtx/InsGraph`），通过 git submodule 挂载在 `products/insgraph`，用于同一工作区组合开发；图谱领域能力（Entity/Relation/Fact/Event/Ontology/抽取/审核/图查询）归 InsGraph，CoreKG 只保留文档、IR、Passage、检索、来源证据与可选集成适配。CoreKG 内现有图谱实现（`semantic`/`extraction`/`curation`、`backend/insgraph`、图谱表与前端图谱页等）为待迁移存量；跨产品只经公开 API、事件与集成契约协作，不共享领域模型、数据库表或内部包。组合开发在 `products/insgraph` 内修改，先在 InsGraph 仓库提交推送，再在 corekg 更新 submodule 指针。
 - 跨文档冲突先看 `docs/decisions/2026-12-04-v3-baseline.md`；那里登记了每类断言的唯一出处。
 
 ## 开工前
@@ -93,9 +97,11 @@ CoreKG — 知识库 / RAG 对话服务。**统一使用 TypeScript + Singer Fra
 corekg/
 ├── backend/            # 可部署服务与装配（等价 Singer 的 apps/）
 │   ├── corekg/         # 知识库 API（HTTP + MCP 接口层）
-│   ├── insgraph/       # 语义图谱 API（HTTP）
+│   ├── insgraph/       # 语义图谱 API（HTTP，待迁出存量）
 │   ├── cli/            # 命令行：corekg/ insgraph/
 │   └── workers/        # ts/（异步任务）+ pipeline/（Python 解析/切块）
+├── products/
+│   └── insgraph/       # InsGraph 独立仓库（git submodule，组合开发挂载）
 ├── frontend/web/       # V3 前端
 ├── packages/           # framework、modules、integrations、contracts、shared
 ├── database/           # migrations/（SQL）+ generated/（Kysely 类型）

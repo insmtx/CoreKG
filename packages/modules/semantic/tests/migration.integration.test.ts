@@ -130,7 +130,7 @@ describeDb("v3.1_0001 semantic migration", () => {
     await expect(entity(db, f, "alice")).rejects.toThrow();
 
     const bob = await entity(db, f, "bob");
-    await sql`update entities set merged_into = ${base} where id = ${bob}`.execute(db);
+    await sql`update entities set merged_into = ${base}, status = 'merged' where id = ${bob}`.execute(db);
 
     await expect(entity(db, f, "bob")).resolves.toEqual(expect.any(String));
   });

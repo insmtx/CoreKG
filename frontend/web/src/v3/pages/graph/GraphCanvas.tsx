@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { GraphNode, GraphRelation } from '@/api/v3/domains/graph'
 import { fontSize } from '../../design/tokens'
 
@@ -15,18 +16,24 @@ export function GraphCanvas(props: {
   edges: GraphRelation[]
   selectedId?: string | undefined
   selectedEdgeId?: string | undefined
+  selectedIds?: string[] | undefined
+  selectedEdgeIds?: string[] | undefined
   highlightedIds?: string[] | undefined
+  highlightedEdgeIds?: string[] | undefined
   onSelect?: ((node: GraphNode) => void) | undefined
   onSelectEdge?: ((edge: GraphRelation) => void) | undefined
+  onSelectionChange?: ((ids: string[]) => void) | undefined
   onCreateNodeAt?: ((point: Point) => void) | undefined
   onExpandNode?: ((node: GraphNode) => void) | undefined
   onConnect?: ((from: GraphNode, to: GraphNode) => void) | undefined
 }) {
   const { nodes, edges } = props
+  const { t } = useTranslation('pages')
   const svgRef = useRef<SVGSVGElement | null>(null)
   const [positions, setPositions] = useState<Record<string, Point>>({})
   const [drag, setDrag] = useState<{ id: string; offsetX: number; offsetY: number } | null>(null)
   const [connecting, setConnecting] = useState<{ from: string; point: Point } | null>(null)
+  const [marquee, setMarquee] = useState<{ start: Point; current: Point; shift: boolean } | null>(null)
 
   useEffect(() => {
     setPositions((current) => {
@@ -61,7 +68,37 @@ export function GraphCanvas(props: {
       return Math.hypot(pos.x - point.x, pos.y - point.y) <= NODE_R + 6
     })
 
+  // Selection is controlled: multi props fall back to the legacy single ids.
+  const selectedNodeSet = new Set(
+    props.selectedIds ?? (props.selectedId !== undefined ? [props.selectedId] : []),
+  )
+  const selectedEdgeSet = new Set(
+    props.selectedEdgeIds ?? (props.selectedEdgeId !== undefined ? [props.selectedEdgeId] : []),
+  )
+  const currentSelection = [...selectedNodeSet, ...selectedEdgeSet]
+  const toggle = (id: string) => {
+    props.onSelectionChange?.(
+      currentSelection.includes(id)
+        ? currentSelection.filter((item) => item !== id)
+        : [...currentSelection, id],
+    )
+  }
+  const isMultiClick = (event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) =>
+    (event.ctrlKey || event.metaKey || event.shiftKey) && props.onSelectionChange !== undefined
+
+  const marqueeBox = marquee === null ? null : {
+    x: Math.min(marquee.start.x, marquee.current.x),
+    y: Math.min(marquee.start.y, marquee.current.y),
+    width: Math.abs(marquee.current.x - marquee.start.x),
+    height: Math.abs(marquee.current.y - marquee.start.y),
+  }
+  const marqueeActive = marqueeBox !== null && (marqueeBox.width > 2 || marqueeBox.height > 2)
+
   const onPointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (marquee !== null) {
+      setMarquee({ ...marquee, current: toPoint(event) })
+      return
+    }
     if (drag !== null) {
       const point = toPoint(event)
       setPositions((current) => ({
@@ -79,6 +116,28 @@ export function GraphCanvas(props: {
   }
 
   const onPointerUp = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (marquee !== null) {
+      if (marqueeActive && marqueeBox !== null) {
+        const inside = nodes
+          .filter((node) => {
+            const pos = positions[node.public_id]
+            if (pos === undefined) return false
+            return (
+              pos.x >= marqueeBox.x &&
+              pos.x <= marqueeBox.x + marqueeBox.width &&
+              pos.y >= marqueeBox.y &&
+              pos.y <= marqueeBox.y + marqueeBox.height
+            )
+          })
+          .map((node) => node.public_id)
+        const next = marquee.shift
+          ? [...new Set([...currentSelection, ...inside])]
+          : inside
+        props.onSelectionChange?.(next)
+      }
+      setMarquee(null)
+      return
+    }
     if (connecting !== null) {
       const from = nodes.find((node) => node.public_id === connecting.from)
       const target = nodeAt(toPoint(event))
@@ -91,12 +150,14 @@ export function GraphCanvas(props: {
   }
 
   const highlighted = new Set(props.highlightedIds ?? [])
+  const highlightedEdges = new Set(props.highlightedEdgeIds ?? [])
 
   return (
     <svg
       ref={svgRef}
       viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
       className="h-full min-h-[420px] w-full select-none touch-none"
+      aria-label={t('v3.namespace.pages.graph.canvas.ariaLabel')}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
@@ -115,6 +176,12 @@ export function GraphCanvas(props: {
         width={VIEW_W}
         height={VIEW_H}
         fill="var(--color-bg-page)"
+        onPointerDown={(event) => {
+          if (props.onSelectionChange === undefined || event.button !== 0) return
+          const point = toPoint(event)
+          setMarquee({ start: point, current: point, shift: event.shiftKey })
+          svgRef.current?.setPointerCapture(event.pointerId)
+        }}
         onDoubleClick={(event) => {
           if (props.onCreateNodeAt === undefined) return
           const rect = svgRef.current?.getBoundingClientRect()
@@ -132,8 +199,8 @@ export function GraphCanvas(props: {
         const related =
           props.selectedId !== undefined &&
           (edge.subject === props.selectedId || edge.object === props.selectedId)
-        const selected = edge.public_id === props.selectedEdgeId
-        const active = selected || related
+        const selected = selectedEdgeSet.has(edge.public_id)
+        const active = selected || related || highlightedEdges.has(edge.public_id)
         const mx = (from.x + to.x) / 2
         const my = (from.y + to.y) / 2
         return (
@@ -157,7 +224,12 @@ export function GraphCanvas(props: {
               cursor={props.onSelectEdge ? 'pointer' : 'default'}
               onClick={(event) => {
                 event.stopPropagation()
+                if (isMultiClick(event)) {
+                  toggle(edge.public_id)
+                  return
+                }
                 props.onSelectEdge?.(edge)
+                props.onSelectionChange?.([edge.public_id])
               }}
             />
             <text x={mx} y={my - 4} fontSize={fontSize.small} fill="var(--color-text-tertiary)" textAnchor="middle" pointerEvents="none">
@@ -185,7 +257,7 @@ export function GraphCanvas(props: {
       {nodes.map((node) => {
         const point = positions[node.public_id]
         if (point === undefined) return null
-        const selected = node.public_id === props.selectedId
+        const selected = selectedNodeSet.has(node.public_id)
         const hot = highlighted.has(node.public_id)
         return (
           <g
@@ -194,7 +266,12 @@ export function GraphCanvas(props: {
             cursor="pointer"
             onPointerDown={(event) => {
               event.stopPropagation()
+              if (isMultiClick(event)) {
+                toggle(node.public_id)
+                return
+              }
               props.onSelect?.(node)
+              props.onSelectionChange?.([node.public_id])
               if (event.button !== 0) return
               const p = toPoint(event)
               setDrag({
@@ -222,6 +299,11 @@ export function GraphCanvas(props: {
             <text y={42} fontSize={fontSize.small} textAnchor="middle" fill="var(--color-text-tertiary)" pointerEvents="none">
               {node.class}
             </text>
+            {node.visibility === 'restricted' && (
+              <text y={56} fontSize={fontSize.small} textAnchor="middle" fill="var(--color-warning)" pointerEvents="none">
+                {t('v3.namespace.pages.graph.common.visibilityRestricted')}
+              </text>
+            )}
             {props.onConnect !== undefined && (
               <circle
                 cx={NODE_R + 6}
@@ -242,6 +324,19 @@ export function GraphCanvas(props: {
           </g>
         )
       })}
+      {marqueeActive && marqueeBox !== null && (
+        <rect
+          x={marqueeBox.x}
+          y={marqueeBox.y}
+          width={marqueeBox.width}
+          height={marqueeBox.height}
+          fill="var(--color-primary-bg)"
+          fillOpacity={0.5}
+          stroke="var(--color-primary)"
+          strokeDasharray="4 4"
+          pointerEvents="none"
+        />
+      )}
     </svg>
   )
 }

@@ -23,6 +23,8 @@
     "@corekg/contracts": "workspace:*",
     "@corekg/framework": "workspace:*",
     "@corekg/passage": "workspace:*",
+    "@corekg/permission": "workspace:*",
+    "@corekg/semantic": "workspace:*",
     "@fastify/multipart": "^9.4.0",
     "exceljs": "^4.4.0",
     "fastify": "^5.12.8",
@@ -36,7 +38,6 @@
     "@corekg/document": "workspace:*",
     "@corekg/evidence": "workspace:*",
     "@corekg/integrations": "workspace:*",
-    "@corekg/model-gateway": "workspace:*",
-    "@corekg/permission": "workspace:*"
+    "@corekg/model-gateway": "workspace:*"
   }
 }

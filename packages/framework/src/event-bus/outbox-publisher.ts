@@ -7,13 +7,41 @@ import type { ConsumerRegistry } from "./consumer-registry.js";
 export interface OutboxWriter {
   /** Must run in the same transaction as the business write. */
   append(trx: Transaction<Database>, event: EventEnvelope): Promise<void>;
+  /**
+   * Idempotent variant: a duplicate event id is a no-op (returns false) instead
+   * of an error, so a raced duplicate never aborts the caller's transaction.
+   * Optional so existing adapters/fakes keep compiling; consumers that require
+   * it take an `IdempotentOutboxWriter`.
+   */
+  appendIdempotent?(trx: Transaction<Database>, event: EventEnvelope): Promise<boolean>;
+}
+
+/** An OutboxWriter guaranteed to support transaction-safe dedupe. */
+export interface IdempotentOutboxWriter extends OutboxWriter {
+  appendIdempotent(trx: Transaction<Database>, event: EventEnvelope): Promise<boolean>;
 }
 
 /** Validates the event against its schema, then appends it to the outbox. */
-export class PostgresOutboxWriter implements OutboxWriter {
+export class PostgresOutboxWriter implements IdempotentOutboxWriter {
   async append(trx: Transaction<Database>, event: EventEnvelope): Promise<void> {
+    await this.insertEvent(trx, event, false);
+  }
+
+  /** Returns true when inserted, false when the event id was already present. */
+  async appendIdempotent(trx: Transaction<Database>, event: EventEnvelope): Promise<boolean> {
+    return this.insertEvent(trx, event, true);
+  }
+
+  private async insertEvent(
+    trx: Transaction<Database>,
+    event: EventEnvelope,
+    idempotent: boolean,
+  ): Promise<boolean> {
     const parsed = parseEvent(event);
-    await sql`
+    // ON CONFLICT DO NOTHING waits out a racing uncommitted insert, then skips;
+    // a plain constraint violation would abort the whole caller transaction.
+    const onConflict = idempotent ? sql` on conflict (event_id) do nothing` : sql``;
+    const result = await sql`
       insert into outbox_events (
         event_id, event_type, event_version, aggregate_type, aggregate_id,
         aggregate_version, org_id, namespace_id, payload, occurred_at, trace_id
@@ -22,8 +50,9 @@ export class PostgresOutboxWriter implements OutboxWriter {
         ${parsed.aggregate_type}, ${parsed.aggregate_id}, ${parsed.aggregate_version},
         ${parsed.org_id}, ${parsed.namespace_id}, ${JSON.stringify(parsed.payload)}::jsonb,
         ${parsed.occurred_at}::timestamptz, ${parsed.trace_id}
-      )
+      )${onConflict}
     `.execute(trx);
+    return (result.numAffectedRows ?? 0n) > 0n;
   }
 }
 

@@ -2,8 +2,8 @@ export const RRF_K = 60;
 export const RERANK_CANDIDATES = 50;
 export const DEFAULT_TOP_K = 10;
 
-export interface FusedRank {
-  id: number;
+export interface FusedRank<T extends string | number = number> {
+  id: T;
   score: number;
   bestRank: number;
 }
@@ -17,14 +17,14 @@ export interface FuseRankingsOptions {
 /**
  * Weighted reciprocal rank fusion: score = Σ weight_i / (k + rank_i),
  * rank is 1-based. Ties fall back to the best single rank, then id, so output
- * is stable.
+ * is stable. Ids may be numeric (passages) or string keys (graph targets).
  */
-export function fuseRankings(
-  rankings: number[][],
+export function fuseRankings<T extends string | number>(
+  rankings: T[][],
   options: FuseRankingsOptions = {},
-): FusedRank[] {
+): FusedRank<T>[] {
   const k = options.k ?? RRF_K;
-  const fused = new Map<number, { score: number; bestRank: number }>();
+  const fused = new Map<T, { score: number; bestRank: number }>();
   rankings.forEach((ranking, listIndex) => {
     const weight = options.weights?.[listIndex] ?? 1;
     ranking.forEach((id, index) => {
@@ -42,6 +42,15 @@ export function fuseRankings(
   return [...fused.entries()]
     .map(([id, value]) => ({ id, ...value }))
     .sort(
-      (a, b) => b.score - a.score || a.bestRank - b.bestRank || a.id - b.id,
+      (a, b) =>
+        b.score - a.score ||
+        a.bestRank - b.bestRank ||
+        (typeof a.id === "number" && typeof b.id === "number"
+          ? a.id - b.id
+          : String(a.id) < String(b.id)
+            ? -1
+            : String(a.id) > String(b.id)
+              ? 1
+              : 0),
     );
 }

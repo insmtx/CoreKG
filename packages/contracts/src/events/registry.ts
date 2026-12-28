@@ -3,6 +3,9 @@ import { eventEnvelopeSchema, internalIdSchema, type EventEnvelope } from "./env
 
 const count = z.number().int().nonnegative();
 
+/** Revision lifecycle kinds shared by fact/event revision events (design §6.3). */
+const revisionChangeKind = z.enum(["publish", "update", "deprecate", "restore", "conflict_mark"]);
+
 /** Runtime artifact instance carried by pipeline step events (snake_case, design §5.5). */
 const stepArtifactSchema = z.object({
   key: z.string().min(1),
@@ -95,11 +98,36 @@ export const eventRegistry = {
   "relation.deleted": z.looseObject({ relation_id: internalIdSchema }),
   "fact.proposed": z.looseObject({ fact_id: internalIdSchema }),
   "fact.published": z.looseObject({ fact_id: internalIdSchema }),
+  // Revision notifications carry ids/version/change_kind only, never the value.
+  "fact.updated": z.looseObject({
+    fact_id: internalIdSchema,
+    version: z.number().int().positive(),
+    change_kind: revisionChangeKind,
+  }),
   "fact.deprecated": z.looseObject({ fact_id: internalIdSchema }),
+  "event.created": z.looseObject({ event_id: internalIdSchema }),
+  "event.updated": z.looseObject({
+    event_id: internalIdSchema,
+    version: z.number().int().positive(),
+    change_kind: revisionChangeKind,
+  }),
   "event.published": z.looseObject({ event_id: internalIdSchema }),
+  "event.deprecated": z.looseObject({ event_id: internalIdSchema }),
   "ontology.updated": z.looseObject({
     ontology_id: internalIdSchema,
     version: z.number().int().positive(),
+    // EOV binding changes (design §6.6): graph id, EOV, change kind, content
+    // hash; never the definition text. Optional so legacy producers still pass.
+    graph_id: internalIdSchema.optional(),
+    effective_ontology_version_id: internalIdSchema.optional(),
+    change_kind: z.enum(["initial", "local_change", "upgrade", "rollback"]).optional(),
+    content_hash: z.string().min(1).optional(),
+  }),
+  // Stage-4 producer; schema registered now so consumers can land early.
+  // Policy content stays out of the payload; policy_hash identifies the version.
+  "graph.publish_policy.updated": z.looseObject({
+    graph_id: internalIdSchema,
+    policy_hash: z.string().min(1),
   }),
   "review.decided": z.looseObject({
     review_id: internalIdSchema,
@@ -337,9 +365,21 @@ export const eventSamples: Record<EventType, unknown> = {
   "relation.deleted": { relation_id: "1" },
   "fact.proposed": { fact_id: "1" },
   "fact.published": { fact_id: "1" },
+  "fact.updated": { fact_id: "1", version: 2, change_kind: "update" },
   "fact.deprecated": { fact_id: "1" },
+  "event.created": { event_id: "1" },
+  "event.updated": { event_id: "1", version: 2, change_kind: "update" },
   "event.published": { event_id: "1" },
-  "ontology.updated": { ontology_id: "1", version: 2 },
+  "event.deprecated": { event_id: "1" },
+  "ontology.updated": {
+    ontology_id: "1",
+    version: 2,
+    graph_id: "7",
+    effective_ontology_version_id: "42",
+    change_kind: "upgrade",
+    content_hash: "abc123",
+  },
+  "graph.publish_policy.updated": { graph_id: "7", policy_hash: "a".repeat(64) },
   "review.decided": { review_id: "1", decision: "approved" },
   "evidence.created": { evidence_id: "1", target_type: "passage", target_id: "9" },
   "evidence.invalidated": { evidence_ids: ["1"] },

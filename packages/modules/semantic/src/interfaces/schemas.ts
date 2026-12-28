@@ -1,3 +1,10 @@
+import {
+  createEntityAliasBodySchema,
+  entityAliasesInputSchema,
+  entitySplitBodySchema,
+  graphNodePatchSchema,
+  graphRelationPatchSchema,
+} from "@corekg/contracts";
 import { z } from "zod";
 
 export const visibilitySchema = z.enum(["space", "restricted"]);
@@ -33,7 +40,11 @@ export const createEntityBody = z.strictObject({
     properties: z.record(z.string(), z.unknown()).optional(),
     visibility: visibilityInput,
     confidence: confidenceInput,
+    aliases: entityAliasesInputSchema.optional(),
   }).refine(hasNamespace, namespaceRefinement);
+
+/** POST /v3/entities/:id/aliases; source defaults to manual in the service. */
+export const addAliasBody = createEntityAliasBodySchema;
 
 export const createRelationBody = z.strictObject({
     namespace_id: z.string().min(1).optional(),
@@ -68,12 +79,52 @@ export const createEventBody = z.strictObject({
     confidence: confidenceInput,
   }).refine(hasNamespace, namespaceRefinement);
 
+/** PATCH carries the optimistic-lock version the client last saw. */
+export const updateFactBody = z.strictObject({
+    namespace_id: z.string().min(1).optional(),
+    version: z.number().int().min(1),
+    value: factValueSchema.optional(),
+    valid_from: timestamp.optional(),
+    valid_to: timestamp.nullish(),
+    visibility: visibilityInput,
+    confidence: confidenceInput,
+    reason: z.string().max(2000).optional(),
+  }).refine(hasNamespace, namespaceRefinement);
+
+export const updateEventBody = z.strictObject({
+    namespace_id: z.string().min(1).optional(),
+    version: z.number().int().min(1),
+    event_type: z.string().min(1).max(64).optional(),
+    occurred_at: timestamp.optional(),
+    properties: z.record(z.string(), z.unknown()).optional(),
+    visibility: visibilityInput,
+    confidence: confidenceInput,
+    reason: z.string().max(2000).optional(),
+  }).refine(hasNamespace, namespaceRefinement);
+
+/** Deprecation always records why; version is an optional extra guard. */
+export const deprecateKnowledgeBody = z.strictObject({
+    namespace_id: z.string().min(1).optional(),
+    reason: z.string().min(1).max(2000),
+    version: z.number().int().min(1).optional(),
+  }).refine(hasNamespace, namespaceRefinement);
+
+export const resolveConflictBody = z.strictObject({
+  fact_a: z.string().min(1),
+  fact_b: z.string().min(1),
+  action: z.enum(["keep_a", "keep_b", "deprecate_both", "mark_review"]),
+  reason: z.string().max(2000).optional(),
+});
+
 export const decisionBody = z.strictObject({
   reason: z.string().min(1).max(2000),
 });
 
-export const splitBody = z.strictObject({
-  names: z.array(z.string().min(1).max(200)).min(1).max(50),
+/** Split body contract lives in @corekg/contracts; one authoritative definition. */
+export const splitBody = entitySplitBodySchema;
+
+export const revertBody = z.strictObject({
+  idempotency_key: z.string().min(1).max(128),
   reason: z.string().min(1).max(2000),
 });
 
@@ -148,6 +199,8 @@ export const createGraphBody = z.strictObject({
 export const updateGraphBody = z.strictObject({
   name: z.string().min(1).max(200).optional(),
   description: description.optional(),
+  prevent_self_review: z.boolean().optional(),
+  require_reviewer_role: z.enum(["manager", "owner"]).optional(),
 });
 
 export const graphQueryBody = z.strictObject({
@@ -178,14 +231,7 @@ export const createGraphRelationBody = z.strictObject({
   confidence: confidenceInput,
 });
 
-export const updateNodeBody = z.strictObject({
-  name: z.string().min(1).max(200).optional(),
-  properties: z.record(z.string(), z.unknown()).optional(),
-});
+/** PATCH bodies live in @corekg/contracts (Task 3.1 adds class/visibility). */
+export const updateNodeBody = graphNodePatchSchema;
 
-export const updateGraphRelationBody = z.strictObject({
-  type_id: z.number().int().positive().optional(),
-  properties: z.record(z.string(), z.unknown()).optional(),
-  valid_from: timestamp.optional(),
-  valid_to: timestamp.nullish(),
-});
+export const updateGraphRelationBody = graphRelationPatchSchema;

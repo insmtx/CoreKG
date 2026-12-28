@@ -10,6 +10,7 @@ import { createAuditModule } from "@corekg/audit";
 import {
   createContextModule,
   createModelChatPort,
+  type ContextRetrievalPort,
   type ContextService,
   type ExcelQaService,
 } from "@corekg/context";
@@ -65,11 +66,12 @@ import {
 import {
   createRetrievalModule,
   elasticsearchRetrieverManifest,
+  GraphRetriever,
   retrievalLexiconManifest,
 } from "@corekg/retrieval";
 import { createQueryModule } from "@corekg/query";
-import type { RetrievalService } from "@corekg/retrieval";
-import { createGraphChatReader, semanticGraphManifest } from "@corekg/semantic";
+import type { RetrievalItem, RetrievalService } from "@corekg/retrieval";
+import { createGraphChatReader, createGraphSearchPort, semanticGraphManifest } from "@corekg/semantic";
 import {
   createProcessingModule,
   parserPluginManifests,
@@ -110,12 +112,15 @@ import {
 import {
   createAuthorizer,
   createChunkAclResolver,
+  createGraphReadContextAuthority,
   createPermissionModule,
   createPermissionService,
+  createPostgresReadFilter,
   createResourceAclService,
   createRetrievalAcl,
   createSensitivityGate,
   createSpaceAclService,
+  type AuthorizedGraphReadContext,
 } from "@corekg/permission";
 import {
   createMemberDirectory,
@@ -295,24 +300,33 @@ function namespaceWriteAuthorizerFor(db: Db) {
 }
 
 function graphChatPortFor(db: Db): GraphChatPort {
-  const reader = createGraphChatReader(db);
-  const permission = createPermissionService(db);
+  const authority = createGraphReadContextAuthority({
+    readFilter: createPostgresReadFilter(),
+    authorize: createAuthorizer(createPermissionService(db)),
+  });
+  const reader = createGraphChatReader(db, authority);
   return {
     async collect(input) {
-      const readable = await permission.readableNamespaceIds({
-        orgId: input.orgId,
-        subjectType: input.subject.type,
-        subjectId: input.subject.id,
-        action: "read",
-      });
-      if (!readable.includes(input.namespaceId)) {
-        return [];
+      // subject comes from the authenticated principal; api-key callers are
+      // authorised as the key itself, so no user id is needed for them.
+      const caller =
+        input.subject.type === "api_key"
+          ? { orgId: input.orgId, userId: 0, uinId: 0, employeeId: 0, apiKeyId: input.subject.id }
+          : { orgId: input.orgId, userId: input.subject.id, uinId: 0, employeeId: 0 };
+      let ctx: AuthorizedGraphReadContext;
+      try {
+        ctx = await authority.issue({
+          caller,
+          namespaceId: input.namespaceId,
+          resourceTypes: ["space", "entity", "relation", "fact", "document", "passage", "evidence"],
+        });
+      } catch (error) {
+        if (error instanceof AppError && error.code === "permission_denied") {
+          return [];
+        }
+        throw error;
       }
-      return reader.collect({
-        orgId: input.orgId,
-        namespaceId: input.namespaceId,
-        question: input.question,
-      });
+      return reader.collect({ ctx, question: input.question });
     },
   };
 }
@@ -509,6 +523,29 @@ export const modules: readonly ModuleDefinition[] = [
     authorizer: (db) => createAuthorizer(createPermissionService(db)),
     gate: (db) => createNamespacePluginGate({ db, catalog: pipelineCatalog }),
     ...(elasticsearchSearch === undefined ? {} : { esSearch: elasticsearchSearch }),
+    // Graph recall shares one authority between the retriever (issue) and the
+    // search port (verify); embeddings resolve lazily from the model gateway.
+    graph: (db) => {
+      const { authority, port } = createGraphSearchPort({
+        db,
+        embeddings: {
+          primaryProfile: async (orgId, scene) =>
+            modelGateway.services?.gateway.primaryProfile(orgId, scene),
+          embed: async (request) => {
+            const gateway = modelGateway.services?.gateway;
+            if (gateway === undefined) {
+              throw new AppError("internal_error", 500, "model_gateway_not_ready");
+            }
+            return gateway.embed(request);
+          },
+        },
+      });
+      return new GraphRetriever({
+        port,
+        authority,
+        gate: createNamespacePluginGate({ db, catalog: pipelineCatalog }),
+      });
+    },
     storage,
     onService: (service) => {
       retrieval.service = service;
@@ -528,7 +565,20 @@ export const modules: readonly ModuleDefinition[] = [
       if (service === undefined) {
         throw new AppError("internal_error", 500, "retrieval_not_ready");
       }
-      return service;
+      // Context assembles document prompts only; graph knowledge reaches chat
+      // through the dedicated graph reader, so graph items are filtered out.
+      return {
+        query: async (input: Parameters<ContextRetrievalPort["query"]>[0]) => {
+          const output = await service.query(input);
+          return {
+            degraded: output.degraded,
+            items: output.items.filter(
+              (item): item is Extract<RetrievalItem, { kind: "passage" | "qa" }> =>
+                item.kind === "passage" || item.kind === "qa",
+            ),
+          };
+        },
+      };
     },
     authenticator: (db) => createTenancyAuthenticator(db),
     spaces: (db) => createSpaceDirectory(db),

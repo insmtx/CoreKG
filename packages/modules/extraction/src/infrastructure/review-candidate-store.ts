@@ -1,7 +1,6 @@
-import { sql } from "kysely";
 import type { Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
-import type { Candidate } from "../domain/extraction.js";
+import type { Candidate, CandidatePublication, CandidateValidationError } from "../domain/extraction.js";
 import { PostgresExtractionRepository } from "./postgres-extraction.repository.js";
 
 export interface ReviewEvidence {
@@ -11,25 +10,17 @@ export interface ReviewEvidence {
   documentId: string | null;
 }
 
-export interface ReviewCandidate {
-  id: Id;
-  publicId: string;
-  orgId: Id;
-  namespaceId: Id;
+export interface ReviewPublication {
   targetType: string;
-  payload: unknown;
-  confidence: number | null;
-  evidenceIds: Id[];
-  evidence: ReviewEvidence[];
-  status: string;
+  targetPublicId: string;
+  linkKind: string;
+  publishRecordPublicId: string | null;
+  createdAt: Date;
 }
 
-interface EvidenceRow {
-  id: string;
-  public_id: string;
-  content: string;
-  page: number | null;
-  document_public_id: string | null;
+export interface ReviewCandidate extends Candidate {
+  evidence: ReviewEvidence[];
+  publications: ReviewPublication[];
 }
 
 /**
@@ -42,65 +33,96 @@ export function createReviewCandidateStore(db: Db): {
     namespaceId: Id;
     status: string | undefined;
     targetType: string | undefined;
+    hasValidationErrors: boolean | undefined;
     minConfidence: number | undefined;
     maxConfidence: number | undefined;
+    cursor: Id | undefined;
     limit: number;
-  }): Promise<ReviewCandidate[]>;
+  }): Promise<{ items: ReviewCandidate[]; nextCursor: string | null }>;
   find(orgId: Id, publicId: string): Promise<ReviewCandidate | undefined>;
   setStatus(id: Id, status: string): Promise<void>;
+  setValidationErrors(id: Id, errors: CandidateValidationError[]): Promise<void>;
+  recordPublications(input: {
+    candidateId: Id;
+    publishRecordId: Id;
+    objects: Array<{ targetType: string; targetId: Id; publicId: string; linkKind: string }>;
+  }): Promise<void>;
+  listPublications(candidateId: Id): Promise<ReviewPublication[]>;
 } {
   const repository = new PostgresExtractionRepository(db);
 
-  const withEvidence = async (
-    orgId: Id,
-    namespaceId: Id,
-    candidates: Candidate[],
-  ): Promise<ReviewCandidate[]> => {
-    const ids = [...new Set(candidates.flatMap((candidate) => candidate.evidenceIds))];
-    const map = new Map<Id, ReviewEvidence>();
-    if (ids.length > 0) {
-      const result = await sql<EvidenceRow>`
-        select ev.id, ev.public_id, ev.content, ev.page, d.public_id as document_public_id
-        from evidences ev
-        left join documents d on d.id = ev.document_id
-        where ev.org_id = ${orgId}
-          and ev.namespace_id = ${namespaceId}
-          and ev.status = 'active'
-          and ev.id = any(${ids}::bigint[])
-      `.execute(db);
-      for (const row of result.rows) {
-        map.set(Number(row.id), {
-          publicId: row.public_id,
-          content: row.content,
-          page: row.page,
-          documentId: row.document_public_id,
-        });
-      }
+  const withDetails = async (candidates: Candidate[]): Promise<ReviewCandidate[]> => {
+    if (candidates.length === 0) {
+      return [];
     }
-    return candidates.map((candidate) => ({
+    const orgId = candidates[0]!.orgId;
+    const namespaceId = candidates[0]!.namespaceId;
+    const ids = [...new Set(candidates.flatMap((candidate) => candidate.evidenceIds))];
+    const evidence = await repository.evidenceByIds(orgId, namespaceId, ids);
+    const publications = await Promise.all(
+      candidates.map((candidate) => repository.listPublications(candidate.id)),
+    );
+    return candidates.map((candidate, index) => ({
       ...candidate,
       evidence: candidate.evidenceIds.flatMap((id) => {
-        const item = map.get(id);
+        const item = evidence.get(id);
         return item === undefined ? [] : [item];
       }),
+      publications: publications[index]!.map(toReviewPublication),
     }));
   };
 
   return {
     list: async (input) => {
-      const candidates = await repository.listCandidatesForNamespace({
-        ...input,
-        status: input.status as Candidate["status"] | undefined,
+      const page = await repository.listCandidatesForNamespace({
+        orgId: input.orgId,
+        namespaceId: input.namespaceId,
+        ...(input.status === undefined ? {} : { status: input.status as Candidate["status"] }),
+        ...(input.targetType === undefined
+          ? {}
+          : { targetType: input.targetType as Candidate["targetType"] }),
+        ...(input.hasValidationErrors === undefined
+          ? {}
+          : { hasValidationErrors: input.hasValidationErrors }),
+        ...(input.minConfidence === undefined ? {} : { minConfidence: input.minConfidence }),
+        ...(input.maxConfidence === undefined ? {} : { maxConfidence: input.maxConfidence }),
+        ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+        limit: input.limit,
       });
-      return withEvidence(input.orgId, input.namespaceId, candidates);
+      return { items: await withDetails(page.items), nextCursor: page.nextCursor };
     },
     find: async (orgId, publicId) => {
       const candidate = await repository.findCandidateByPublicId(orgId, publicId);
       if (candidate === undefined) return undefined;
-      const [wrapped] = await withEvidence(orgId, candidate.namespaceId, [candidate]);
+      const [wrapped] = await withDetails([candidate]);
       return wrapped;
     },
     setStatus: (id, status) =>
       repository.setCandidateStatus(id, status as Candidate["status"]),
+    setValidationErrors: (id, errors) => repository.setValidationErrors(id, errors),
+    recordPublications: async (input) => {
+      await repository.recordPublications(
+        input.objects.map((object) => ({
+          candidateId: input.candidateId,
+          targetType: object.targetType as Candidate["targetType"],
+          targetId: object.targetId,
+          targetPublicId: object.publicId,
+          linkKind: object.linkKind as CandidatePublication["linkKind"],
+          publishRecordId: input.publishRecordId,
+        })),
+      );
+    },
+    listPublications: async (candidateId) =>
+      (await repository.listPublications(candidateId)).map(toReviewPublication),
+  };
+}
+
+function toReviewPublication(publication: CandidatePublication): ReviewPublication {
+  return {
+    targetType: publication.targetType,
+    targetPublicId: publication.targetPublicId,
+    linkKind: publication.linkKind,
+    publishRecordPublicId: publication.publishRecordPublicId,
+    createdAt: publication.createdAt,
   };
 }

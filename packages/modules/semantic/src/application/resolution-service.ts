@@ -1,8 +1,15 @@
-import { AppError } from "@corekg/framework";
+import { AppError, createId } from "@corekg/framework";
+import type { AuthorizedGraphReadContext, GraphReadContextAuthority } from "@corekg/permission";
 import type { Id } from "@corekg/shared";
-import { normalizeEntityName, type Entity } from "../domain/entity.js";
+import type { Entity } from "../domain/entity.js";
+import type {
+  EntityOperationPort,
+  EntityOperationResult,
+  SplitSelection,
+} from "./entity-operation-ports.js";
 import type { EntityRepository } from "./ports.js";
 import type {
+  CandidateStatus,
   ResolutionCandidateView,
   ResolutionRepository,
   ResolutionTransactions,
@@ -19,19 +26,28 @@ export class ResolutionService {
   constructor(
     private readonly repo: ResolutionRepository,
     private readonly transactions: ResolutionTransactions,
+    private readonly operations: EntityOperationPort,
+    private readonly authority: GraphReadContextAuthority,
   ) {}
 
-  candidates(input: { orgId: Id; namespaceId: Id; limit?: number }): Promise<ResolutionCandidateView[]> {
-    return this.repo.listCandidates({
-      orgId: input.orgId,
-      namespaceId: input.namespaceId,
-      limit: Math.min(Math.max(input.limit ?? 50, 1), 200),
+  candidates(
+    ctx: AuthorizedGraphReadContext,
+    input: { limit?: number; status?: CandidateStatus },
+  ): Promise<ResolutionCandidateView[]> {
+    // Fail-closed: only a genuine issued context passes; the entity-level read
+    // filter is pushed into the candidate SQL, never applied after the fetch.
+    const readFilter = this.authority.verify(ctx, {
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
     });
-  }
-
-  /** Blocking is on `(namespace_id, class_id, normalized_name)`; later matchers add rows here. */
-  generate(input: { orgId: Id; namespaceId: Id }): Promise<number> {
-    return this.repo.generateCandidates(input.orgId, input.namespaceId);
+    return this.repo.listCandidates({
+      orgId: ctx.orgId,
+      namespaceId: ctx.namespaceId,
+      readFilter,
+      caller: ctx.caller,
+      limit: Math.min(Math.max(input.limit ?? 50, 1), 200),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+    });
   }
 
   async candidateNamespace(orgId: Id, publicId: string): Promise<Id> {
@@ -61,20 +77,32 @@ export class ResolutionService {
       if (candidate.status !== "proposed") {
         throw new AppError("conflict", 409, "resolution candidate already decided");
       }
-      await resolutions.markCandidate(candidate.id, "rejected");
+      await resolutions.markCandidate(candidate.id, "rejected", {
+        decidedBy: input.actorId,
+        reason: input.reason,
+      });
     });
   }
 
-  merge(input: ResolutionServiceInput): Promise<void> {
-    return this.transactions.run(async ({ resolutions, entities }) => {
-      const candidate = await resolutions.findCandidate(input.orgId, input.candidatePublicId);
-      if (candidate === undefined) {
-        throw new AppError("not_found", 404, "resolution candidate not found");
-      }
-      if (candidate.status !== "proposed") {
-        throw new AppError("conflict", 409, "resolution candidate already decided");
-      }
+  async merge(input: ResolutionServiceInput & { idempotencyKey?: string }): Promise<EntityOperationResult> {
+    const candidate = await this.repo.findCandidate(input.orgId, input.candidatePublicId);
+    if (candidate === undefined) {
+      throw new AppError("not_found", 404, "resolution candidate not found");
+    }
+    // Without a key, replays of the same candidate stay idempotent; a
+    // conflict retry sends a fresh key to the same endpoint.
+    const idempotencyKey = input.idempotencyKey ?? `resolution-merge:${candidate.publicId}`;
+    // Replay precedes the decision guards: a committed same-key merge returns
+    // its recorded result even though the candidate is already accepted.
+    const replay = await this.operations.replay(candidate.namespaceId, idempotencyKey);
+    if (replay !== null) return replay;
+    if (candidate.status !== "proposed") {
+      throw new AppError("conflict", 409, "resolution candidate already decided");
+    }
 
+    // Resolve the live roots here; the operation service re-validates and writes
+    // everything (candidate mark + legacy audit included) in one transaction.
+    const { canonicalPublicId, mergedPublicId } = await this.transactions.run(async ({ entities }) => {
       const first = await entities.findById(candidate.entityA);
       const second = await entities.findById(candidate.entityB);
       if (first === undefined || second === undefined) {
@@ -85,7 +113,6 @@ export class ResolutionService {
       if (rootA.id === rootB.id) {
         throw new AppError("conflict", 409, "entities already resolve to the same row");
       }
-
       // Keep the root of an already-merged side; otherwise keep the older id.
       const canonical =
         first.mergedInto !== null
@@ -96,90 +123,91 @@ export class ResolutionService {
               ? rootA
               : rootB;
       const merged = canonical.id === rootA.id ? rootB : rootA;
+      return { canonicalPublicId: canonical.publicId, mergedPublicId: merged.publicId };
+    });
 
-      const updated = await resolutions.setMergedInto({
-        entityId: merged.id,
-        canonicalId: canonical.id,
-        expectedVersion: merged.version,
-      });
-      if (!updated) {
-        throw new AppError("conflict", 409, "entity changed while merging");
-      }
-      await resolutions.insertMerge({
-        orgId: input.orgId,
-        namespaceId: candidate.namespaceId,
-        canonicalId: canonical.id,
-        mergedId: merged.id,
-        mergedBy: input.actorId,
-        reason: input.reason,
-      });
-      await resolutions.markCandidate(candidate.id, "accepted");
+    return this.operations.merge({
+      orgId: input.orgId,
+      namespaceId: candidate.namespaceId,
+      canonicalPublicId,
+      mergedPublicId,
+      actorId: input.actorId,
+      reason: input.reason,
+      idempotencyKey,
+      resolutionCandidatePublicId: candidate.publicId,
     });
   }
 
-  split(input: {
+  /** Manual merge: fold the source root into the requested target root. */
+  async mergeEntities(input: {
     orgId: Id;
     sourcePublicId: string;
-    names: string[];
+    intoPublicId: string;
     actorId: Id;
     reason: string;
-  }): Promise<void> {
-    return this.transactions.run(async ({ resolutions, entities }) => {
-      const source = await entities.findByPublicId(input.orgId, input.sourcePublicId);
-      if (source === undefined) {
-        throw new AppError("not_found", 404, "entity not found");
-      }
-
-      const splitIds: Id[] = [];
-      for (const { name, normalized } of uniqueNames(input.names)) {
-        const hits = await resolutions.findByName({
-          namespaceId: source.namespaceId,
-          classId: source.classId,
-          normalizedName: normalized,
-        });
-        if (hits.some((hit) => hit.mergedInto === null)) {
-          throw new AppError("conflict", 409, `${name} is already a live entity`);
+    idempotencyKey?: string;
+  }): Promise<EntityOperationResult> {
+    const { namespaceId, canonicalPublicId, mergedPublicId, sameRoot } = await this.transactions.run(
+      async ({ entities }) => {
+        const source = await entities.findByPublicId(input.orgId, input.sourcePublicId);
+        const target = await entities.findByPublicId(input.orgId, input.intoPublicId);
+        if (source === undefined || target === undefined) {
+          throw new AppError("not_found", 404, "entity not found");
         }
-        const restore = hits.find((hit) => hit.mergedInto !== null);
-        if (restore !== undefined) {
-          const root = await resolveRoot(entities, restore.id);
-          if (root.id !== source.id) {
-            throw new AppError("conflict", 409, `${name} belongs to another entity`);
-          }
-          const updated = await resolutions.clearMergedInto({
-            entityId: restore.id,
-            expectedVersion: restore.version,
-          });
-          if (!updated) {
-            throw new AppError("conflict", 409, "entity changed while splitting");
-          }
-          splitIds.push(restore.id);
-          continue;
+        if (source.namespaceId !== target.namespaceId) {
+          throw new AppError("not_found", 404, "entity not found");
         }
-
-        const created = await entities.insert({
-          orgId: source.orgId,
+        const sourceRoot = await resolveRoot(entities, source.id);
+        const targetRoot = await resolveRoot(entities, target.id);
+        return {
           namespaceId: source.namespaceId,
-          classId: source.classId,
-          canonicalName: name,
-          normalizedName: normalized,
-          properties: {},
-          visibility: source.visibility,
-          confidence: null,
-          createdBy: input.actorId,
-          status: "published",
-        });
-        splitIds.push(created.id);
-      }
+          canonicalPublicId: targetRoot.publicId,
+          mergedPublicId: sourceRoot.publicId,
+          sameRoot: sourceRoot.id === targetRoot.id,
+        };
+      },
+    );
+    const idempotencyKey =
+      input.idempotencyKey ?? `entity-merge:${input.sourcePublicId}:${input.intoPublicId}`;
+    // Replay precedes the same-root guard: after a committed merge the two
+    // sides resolve to one row, but the recorded result must still return.
+    const replay = await this.operations.replay(namespaceId, idempotencyKey);
+    if (replay !== null) return replay;
+    if (sameRoot) {
+      throw new AppError("conflict", 409, "entities already resolve to the same row");
+    }
+    return this.operations.merge({
+      orgId: input.orgId,
+      namespaceId,
+      canonicalPublicId,
+      mergedPublicId,
+      actorId: input.actorId,
+      reason: input.reason,
+      idempotencyKey,
+    });
+  }
 
-      await resolutions.insertSplit({
-        orgId: input.orgId,
-        namespaceId: source.namespaceId,
-        sourceEntityId: source.id,
-        splitIds,
-        operator: input.actorId,
-        reason: input.reason,
-      });
+  async split(input: {
+    orgId: Id;
+    sourcePublicId: string;
+    /** Legacy route shape; normalized to one selection per name. */
+    names?: string[];
+    splits?: SplitSelection[];
+    actorId: Id;
+    reason: string;
+    idempotencyKey?: string;
+  }): Promise<EntityOperationResult> {
+    const splits = input.splits ?? (input.names ?? []).map((name) => ({ name }));
+    const namespaceId = await this.entityNamespace(input.orgId, input.sourcePublicId);
+    return this.operations.split({
+      orgId: input.orgId,
+      namespaceId,
+      sourcePublicId: input.sourcePublicId,
+      splits,
+      actorId: input.actorId,
+      reason: input.reason,
+      // Legacy calls carry no key; each is a distinct split.
+      idempotencyKey: input.idempotencyKey ?? `legacy-split:${createId()}`,
     });
   }
 }
@@ -204,22 +232,4 @@ async function resolveRoot(entities: EntityRepository, entityId: Id): Promise<En
     hops += 1;
   }
   return current;
-}
-
-function uniqueNames(names: string[]): Array<{ name: string; normalized: string }> {
-  const seen = new Set<string>();
-  const result: Array<{ name: string; normalized: string }> = [];
-  for (const name of names) {
-    const normalized = normalizeEntityName(name);
-    if (normalized === "") {
-      throw new AppError("invalid_argument", 400, "split name is empty");
-    }
-    if (seen.has(normalized)) continue;
-    seen.add(normalized);
-    result.push({ name: name.trim(), normalized });
-  }
-  if (result.length === 0) {
-    throw new AppError("invalid_argument", 400, "split requires at least one name");
-  }
-  return result;
 }

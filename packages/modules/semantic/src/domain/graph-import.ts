@@ -132,11 +132,23 @@ export function validateGraphImportItem(
   if (relationRecord === undefined) {
     return { ok: false, item: trimmed, reason: "graph_relation_not_found" };
   }
+  const classById = new Map(classes.map((item) => [item.id, item]));
+  // A declared endpoint accepts that class or any descendant, matching
+  // OntologyService.validateRelation; a null endpoint accepts any class.
+  const acceptsEndpoint = (declared: Id | null, actual: Id): boolean => {
+    if (declared === null) return true;
+    const seen = new Set<Id>();
+    let current = classById.get(actual);
+    while (current !== undefined && !seen.has(current.id)) {
+      if (current.id === declared) return true;
+      seen.add(current.id);
+      current = current.parentId === null ? undefined : classById.get(current.parentId);
+    }
+    return false;
+  };
   if (
-    (relationRecord.subjectClassId !== null &&
-      relationRecord.subjectClassId !== subjectClassRecord.id) ||
-    (relationRecord.objectClassId !== null &&
-      relationRecord.objectClassId !== objectClassRecord.id)
+    !acceptsEndpoint(relationRecord.subjectClassId, subjectClassRecord.id) ||
+    !acceptsEndpoint(relationRecord.objectClassId, objectClassRecord.id)
   ) {
     return { ok: false, item: trimmed, reason: "graph_relation_class_mismatch" };
   }
@@ -169,4 +181,38 @@ export function canonicalTripleKey(resolved: GraphImportResolved): string {
     resolved.objectClassId,
     resolved.objectNormalized,
   ].join("\0");
+}
+
+/**
+ * Structural projection of an export document; the contracts
+ * `GraphExportDocument` satisfies it without the domain importing contracts.
+ */
+export interface GraphExportProjection {
+  entities: Array<{ public_id: string; name: string; class: string }>;
+  relations: Array<{ subject: string; object: string; type: string }>;
+}
+
+/**
+ * Round-trip projection (Task 3.1): each exported relation becomes a
+ * triple-import item by joining entities on public_id. Triple import only
+ * recreates entities/relations — facts, events, aliases, visibility and
+ * properties are not restored. A dangling endpoint fails loudly instead of
+ * silently dropping knowledge.
+ */
+export function graphImportItemsFromExport(document: GraphExportProjection): GraphImportItem[] {
+  const entities = new Map(document.entities.map((entity) => [entity.public_id, entity]));
+  return document.relations.map((relation) => {
+    const subject = entities.get(relation.subject);
+    const object = entities.get(relation.object);
+    if (subject === undefined || object === undefined) {
+      throw new AppError("invalid_argument", 400, "export relation references an unknown entity");
+    }
+    return {
+      subject: subject.name,
+      subject_class: subject.class,
+      relation: relation.type,
+      object: object.name,
+      object_class: object.class,
+    };
+  });
 }

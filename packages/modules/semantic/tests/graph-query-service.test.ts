@@ -4,6 +4,7 @@ import type { GraphRepository } from "../src/application/graph-ports.js";
 import type { GraphQueryRepository, NeighborInput } from "../src/application/graph-query-ports.js";
 import { GraphQueryService } from "../src/application/graph-query-service.js";
 import type { KnowledgeGraph } from "../src/domain/graph.js";
+import { fakeAuthority, fakeCtx } from "./support/acl.js";
 
 const graph: KnowledgeGraph = {
   id: 1,
@@ -17,6 +18,8 @@ const graph: KnowledgeGraph = {
   name: "demo",
   description: "",
   status: "active",
+  preventSelfReview: false,
+  requireReviewerRole: "manager",
   createdBy: 9,
   createdAt: new Date(0),
   updatedAt: new Date(0),
@@ -28,7 +31,7 @@ const graphs = {
   },
 } as unknown as GraphRepository;
 
-function setup(nodeExists = true) {
+async function setup(nodeExists = true) {
   let last: NeighborInput | undefined;
   const query = {
     async findNode() {
@@ -39,29 +42,31 @@ function setup(nodeExists = true) {
       return { nodes: [], edges: [] };
     },
   } as unknown as GraphQueryRepository;
-  return { service: new GraphQueryService(graphs, query), last: () => last };
+  const authority = fakeAuthority();
+  const ctx = await fakeCtx(authority, graph.namespaceId);
+  return { service: new GraphQueryService(graphs, query, authority), ctx, last: () => last };
 }
 
 const base = { edgeTypeId: null, asOf: null };
 
 describe("GraphQueryService.neighbors", () => {
   it("rejects a depth above the limit", async () => {
-    const { service } = setup();
+    const { service, ctx } = await setup();
     await expect(
-      service.neighbors(1, graph.publicId, "n00000000001", { ...base, depth: 4, direction: "both", limit: 200 }),
+      service.neighbors(ctx, graph.publicId, "n00000000001", { ...base, depth: 4, direction: "both", limit: 200 }),
     ).rejects.toBeInstanceOf(AppError);
   });
 
   it("rejects a limit above the traversal cap", async () => {
-    const { service } = setup();
+    const { service, ctx } = await setup();
     await expect(
-      service.neighbors(1, graph.publicId, "n00000000001", { ...base, depth: 1, direction: "both", limit: 501 }),
+      service.neighbors(ctx, graph.publicId, "n00000000001", { ...base, depth: 1, direction: "both", limit: 501 }),
     ).rejects.toBeInstanceOf(AppError);
   });
 
   it("resolves the graph namespace before traversing", async () => {
-    const { service, last } = setup();
-    await service.neighbors(1, graph.publicId, "n00000000001", {
+    const { service, ctx, last } = await setup();
+    await service.neighbors(ctx, graph.publicId, "n00000000001", {
       ...base,
       depth: 2,
       direction: "out",
@@ -72,9 +77,9 @@ describe("GraphQueryService.neighbors", () => {
   });
 
   it("returns 404 when the start node is missing", async () => {
-    const { service } = setup(false);
+    const { service, ctx } = await setup(false);
     await expect(
-      service.neighbors(1, graph.publicId, "n00000000001", { ...base, depth: 1, direction: "both", limit: 10 }),
+      service.neighbors(ctx, graph.publicId, "n00000000001", { ...base, depth: 1, direction: "both", limit: 10 }),
     ).rejects.toMatchObject({ status: 404 });
   });
 });

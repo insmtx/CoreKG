@@ -22,6 +22,8 @@ function graph(patch: Partial<KnowledgeGraph> = {}): KnowledgeGraph {
     name: "demo",
     description: "",
     status: "draft",
+    preventSelfReview: false,
+    requireReviewerRole: "manager",
     createdBy: 9,
     createdAt: new Date(0),
     updatedAt: new Date(0),
@@ -78,11 +80,19 @@ function setup(existing?: KnowledgeGraph, existingOnNamespace?: KnowledgeGraph) 
     },
   } as unknown as OntologyRepository;
 
+  const binding = {
+    async rebind(_graph: KnowledgeGraph, changeKind: string) {
+      order.push(`rebind:${changeKind}`);
+      return { eovId: 50, eovPublicId: "eov0000000001", bindingEventId: 1 };
+    },
+  };
+
   const scope = {
     graphs: scopeGraphs,
     ontologies,
     entities: {},
     relations: {},
+    binding,
   } as unknown as GraphScope;
   const transactions: GraphTransactions = {
     run: (fn) => fn(scope),
@@ -97,7 +107,7 @@ describe("GraphService.create", () => {
     const { service, order } = setup();
     const created = await service.create({ ...input });
     expect(created).toMatchObject({ namespaceId: 2 });
-    expect(order).toEqual(["ontology", "graph"]);
+    expect(order).toEqual(["ontology", "graph", "rebind:initial"]);
   });
 
   it("rejects a second graph on the same namespace with 409", async () => {
@@ -113,7 +123,7 @@ describe("GraphService.create", () => {
     const { service, order } = setup();
     const created = await service.create({ ...input, namespaceId: 7, namespacePublicId: "n00000000007" });
     expect(created.namespaceId).toBe(7);
-    expect(order).toEqual(["ontology", "graph"]);
+    expect(order).toEqual(["ontology", "graph", "rebind:initial"]);
   });
 
   it("rejects a duplicate name before creating anything", async () => {

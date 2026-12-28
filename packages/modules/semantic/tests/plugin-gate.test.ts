@@ -18,6 +18,7 @@ import type { GraphService } from "../src/application/graph-service.js";
 import type { RecognitionService } from "../src/application/recognition-service.js";
 import type { RelationService } from "../src/application/relation-service.js";
 import type { ResolutionService } from "../src/application/resolution-service.js";
+import type { ResolutionGenerationService } from "../src/application/resolution-generation.js";
 import { registerEntityRoutes } from "../src/interfaces/entity.routes.js";
 import { registerEventRoutes } from "../src/interfaces/event.routes.js";
 import { registerFactRoutes } from "../src/interfaces/fact.routes.js";
@@ -31,6 +32,7 @@ import type {
   NamespaceDirectory,
   ReadableNamespaces,
 } from "../src/interfaces/http.js";
+import { fakeAuthority } from "./support/acl.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
@@ -55,6 +57,7 @@ const namespaceDirectory: NamespaceDirectory = {
 const readableNamespaces: ReadableNamespaces = {
   readNamespaceIds: async () => [2],
 };
+const authority = fakeAuthority();
 
 const disabledGate: NamespacePluginGate = {
   isEnabled: async () => false,
@@ -190,6 +193,12 @@ function server(
       calls.push("split");
     },
   } as unknown as ResolutionService;
+  const generation = {
+    async generate() {
+      calls.push("resolution-generate");
+      return { created: 0, updated: 0, skipped: 0, queued: false };
+    },
+  } as unknown as ResolutionGenerationService;
   const recognitions = {
     async recognize() {
       calls.push("recognize");
@@ -243,12 +252,13 @@ function server(
     readableNamespaces,
     gate,
   });
-  registerEntityRoutes(app, { entities, authenticator: auth, authorizer, namespaceDirectory, gate });
+  registerEntityRoutes(app, { entities, authenticator: auth, authorizer, authority, namespaceDirectory, gate });
   registerRelationRoutes(app, {
     relations,
     entities,
     authenticator: auth,
     authorizer,
+    authority,
     namespaceDirectory,
     gate,
   });
@@ -257,6 +267,7 @@ function server(
     entities,
     authenticator: auth,
     authorizer,
+    authority,
     namespaceDirectory,
     gate,
   });
@@ -265,13 +276,17 @@ function server(
     entities,
     authenticator: auth,
     authorizer,
+    authority,
     namespaceDirectory,
     gate,
   });
   registerResolutionRoutes(app, {
     resolutions,
+    generation,
+    graphs,
     authenticator: auth,
     authorizer,
+    authority,
     namespaceDirectory,
     gate,
   });
@@ -479,6 +494,12 @@ describe("semantic route gating with semantic.graph disabled", () => {
       payload: { names: ["A", "B"], reason: "distinct" },
     });
     expect(split.statusCode).toBe(409);
+    const generate = await app.inject({
+      method: "POST",
+      url: "/v3/graphs/g1/resolutions/generate",
+      payload: {},
+    });
+    expect(generate.statusCode).toBe(409);
     const candidates = await app.inject({
       method: "GET",
       url: "/v3/resolutions/candidates?namespace_id=ns1",

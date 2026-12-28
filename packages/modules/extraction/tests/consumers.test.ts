@@ -8,6 +8,7 @@ import {
 import { registerExtractionConsumers } from "../src/application/consumers.js";
 import { registerExtractionRoutes } from "../src/interfaces/extraction.routes.js";
 import type { ExtractionService } from "../src/application/extraction-service.js";
+import type { CandidateService } from "../src/application/candidate-service.js";
 import type {
   ExtractionAuthenticator,
   ExtractionAuthorizer,
@@ -156,9 +157,10 @@ describe("extraction route gating", () => {
           return [];
         },
         async list() {
-          return [];
+          return { items: [], nextCursor: null };
         },
       } as unknown as ExtractionService,
+      candidates: {} as CandidateService,
       directory: {
         find: async () => graph,
         findById: async () => graph,

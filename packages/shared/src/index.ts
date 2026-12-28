@@ -22,6 +22,7 @@ export type ResourceType =
   | "source"
   | "document"
   | "passage"
+  | "evidence"
   | "entity"
   | "relation"
   | "fact"

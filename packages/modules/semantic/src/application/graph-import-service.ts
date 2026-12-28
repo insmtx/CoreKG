@@ -15,6 +15,9 @@ import {
   type GraphImportResolved,
 } from "../domain/graph-import.js";
 import type { OntologyClass, OntologyRelation } from "../domain/ontology.js";
+import { descendantClassKeys, effectiveProperties, type ResolvedOntologyView } from "../domain/ontology-resolution.js";
+import { entityRuleViolations, relationRuleApplies, relationRuleViolations } from "../domain/ontology-rules.js";
+import type { BindingGraphContext } from "./graph-binding-ports.js";
 import type { GraphScope, GraphTransactions } from "./graph-ports.js";
 import { requireGraph } from "./graph-service.js";
 
@@ -26,8 +29,13 @@ export interface GraphImportServiceDeps {
 
 interface GraphImportCatalog {
   namespaceId: Id;
+  eovId: Id;
+  /** The bound snapshot; validation shares its ancestry/property semantics. */
+  view: ResolvedOntologyView;
   classes: OntologyClass[];
   relations: OntologyRelation[];
+  classKeyById: Map<Id, string>;
+  relationKeyById: Map<Id, string>;
 }
 
 interface EvaluatedItem {
@@ -49,13 +57,9 @@ export class GraphImportService {
     graphPublicId: string;
     text: string;
   }): Promise<GraphImportPreviewResponse> {
-    const catalog = await this.deps.transactions.run(async ({ graphs, ontologies }) => {
-      const graph = await requireGraph(graphs, input.orgId, input.graphPublicId);
-      const [classes, relations] = await Promise.all([
-        ontologies.listClasses(graph.ontologyId),
-        ontologies.listRelations(graph.ontologyId),
-      ]);
-      return { namespaceId: graph.namespaceId, classes, relations } satisfies GraphImportCatalog;
+    const catalog = await this.deps.transactions.run(async (scope) => {
+      const graph = await requireGraph(scope.graphs, input.orgId, input.graphPublicId);
+      return this.loadCatalog(scope, graph);
     });
     const result = await this.deps.gateway.chat({
       orgId: input.orgId,
@@ -90,15 +94,7 @@ export class GraphImportService {
   }): Promise<GraphImportBulkResponse> {
     return this.deps.transactions.run(async (scope) => {
       const graph = await requireGraph(scope.graphs, input.orgId, input.graphPublicId);
-      const [classes, relations] = await Promise.all([
-        scope.ontologies.listClasses(graph.ontologyId),
-        scope.ontologies.listRelations(graph.ontologyId),
-      ]);
-      const catalog: GraphImportCatalog = {
-        namespaceId: graph.namespaceId,
-        classes,
-        relations,
-      };
+      const catalog = await this.loadCatalog(scope, graph);
       const evaluated = await this.evaluate(scope, catalog, input.items);
       for (const entry of evaluated) {
         if (entry.status === "invalid") {
@@ -137,6 +133,8 @@ export class GraphImportService {
           orgId: graph.orgId,
           namespaceId: graph.namespaceId,
           classId,
+          classKey: catalog.classKeyById.get(classId) ?? "",
+          effectiveOntologyVersionId: catalog.eovId,
           canonicalName,
           normalizedName,
           properties: {},
@@ -171,11 +169,45 @@ export class GraphImportService {
         if (object.created) {
           nodeIds.add(object.entity.publicId);
         }
+        const relationKey = catalog.relationKeyById.get(resolved.relationTypeId) ?? "";
+        // Shared cardinality gate: scope.ontologies is transaction-bound, so
+        // edges inserted earlier in this batch already count toward the limit.
+        const subjectClassKey = catalog.classKeyById.get(resolved.subjectClassId) ?? null;
+        const objectClassKey = catalog.classKeyById.get(resolved.objectClassId) ?? null;
+        for (const resolvedRule of catalog.view.rules) {
+          const rule = resolvedRule.rule;
+          if (rule.kind !== "relation_cardinality" || rule.relation_key !== relationKey) continue;
+          if (!relationRuleApplies(catalog.view, rule, subjectClassKey, objectClassKey)) continue;
+          const facts = await scope.ontologies.relationCardinalityFacts({
+            namespaceId: graph.namespaceId,
+            relationKey,
+            subjectId: subject.entity.id,
+            objectId: object.entity.id,
+            ...(rule.subject_class_key === undefined ? {} : { subjectClassKeys: descendantClassKeys(catalog.view, rule.subject_class_key) }),
+            ...(rule.object_class_key === undefined ? {} : { objectClassKeys: descendantClassKeys(catalog.view, rule.object_class_key) }),
+          });
+          const errors = relationRuleViolations([resolvedRule], relationKey, facts).filter(
+            (violation) => violation.severity === "error",
+          );
+          if (errors.length > 0) {
+            throw new AppError("graph_import_rule_violation", 422, "graph import rule violation", {
+              violations: errors.map((violation) => ({
+                rule_id: violation.ruleId,
+                rule_kind: violation.ruleKind,
+                message: violation.message,
+                field: violation.field,
+                object: { type: violation.objectType },
+              })),
+            });
+          }
+        }
         await scope.relations.insert({
           orgId: graph.orgId,
           namespaceId: graph.namespaceId,
           subjectId: subject.entity.id,
           relationTypeId: resolved.relationTypeId,
+          relationKey,
+          effectiveOntologyVersionId: catalog.eovId,
           objectId: object.entity.id,
           properties: {},
           validFrom: this.now(),
@@ -188,6 +220,87 @@ export class GraphImportService {
       }
       return { created: input.items.length, node_ids: [...nodeIds] };
     });
+  }
+
+  /**
+   * Catalog from the graph's currently bound EOV (§6.1): resolved classes and
+   * relations are mapped back to their member-version row ids so writes stamp
+   * the same logical keys + EOV as the single-object write paths.
+   */
+  private async loadCatalog(
+    scope: GraphScope,
+    graph: BindingGraphContext,
+  ): Promise<GraphImportCatalog> {
+    const stored = await scope.binding.currentView(graph);
+    if (stored === undefined) {
+      throw new AppError("not_found", 404, "graph has no ontology binding");
+    }
+    const view = stored.resolvedView;
+    const classes: OntologyClass[] = [];
+    const classIdByKey = new Map<string, Id>();
+    const classKeyById = new Map<Id, string>();
+    // Every bound definition must map back to a member row; a missing row is a
+    // conflict, never a silently dropped catalog entry.
+    for (const cls of view.classes) {
+      const id = await scope.ontologies.classIdByKey(cls.source.ontologyVersionId, cls.key);
+      if (id === undefined) {
+        throw new AppError("ontology_conflict", 422, `bound class '${cls.key}' has no ontology row`);
+      }
+      classIdByKey.set(cls.key, id);
+      classKeyById.set(id, cls.key);
+    }
+    for (const cls of view.classes) {
+      const id = classIdByKey.get(cls.key)!;
+      classes.push({
+        id,
+        ontologyId: cls.source.ontologyVersionId,
+        parentId: cls.parentKey === null ? null : classIdByKey.get(cls.parentKey) ?? null,
+        name: cls.name,
+        description: cls.description,
+        classKey: cls.key,
+      });
+    }
+    const relations: OntologyRelation[] = [];
+    const relationKeyById = new Map<Id, string>();
+    const endpointId = (key: string | null): Id | null => {
+      if (key === null) return null;
+      const id = classIdByKey.get(key);
+      if (id === undefined) {
+        throw new AppError("ontology_conflict", 422, `relation endpoint '${key}' has no ontology row`);
+      }
+      return id;
+    };
+    for (const relation of view.relations) {
+      const id = await scope.ontologies.relationIdByKey(
+        relation.source.ontologyVersionId,
+        relation.key,
+      );
+      if (id === undefined) {
+        throw new AppError(
+          "ontology_conflict",
+          422,
+          `bound relation '${relation.key}' has no ontology row`,
+        );
+      }
+      relationKeyById.set(id, relation.key);
+      relations.push({
+        id,
+        ontologyId: relation.source.ontologyVersionId,
+        name: relation.name,
+        subjectClassId: endpointId(relation.subjectClassKey),
+        objectClassId: endpointId(relation.objectClassKey),
+        relationKey: relation.key,
+      });
+    }
+    return {
+      namespaceId: graph.namespaceId,
+      eovId: stored.id,
+      view,
+      classes,
+      relations,
+      classKeyById,
+      relationKeyById,
+    };
   }
 
   private async evaluate(
@@ -209,31 +322,72 @@ export class GraphImportService {
         continue;
       }
       const resolved = basic.resolved;
+      const [subject, object] = await Promise.all([
+        scope.entities.findByNaturalKey({
+          namespaceId: catalog.namespaceId,
+          classId: resolved.subjectClassId,
+          normalizedName: resolved.subjectNormalized,
+        }),
+        scope.entities.findByNaturalKey({
+          namespaceId: catalog.namespaceId,
+          classId: resolved.objectClassId,
+          normalizedName: resolved.objectNormalized,
+        }),
+      ]);
+      // New entities are created with empty properties, so a class carrying
+      // required properties (inherited included, nearest-wins) cannot be
+      // imported — the same bound-EOV rule the single-object write path applies.
+      const missingRequired = (classId: Id, existing: Entity | undefined): boolean => {
+        if (existing !== undefined) return false;
+        const classKey = catalog.classKeyById.get(classId);
+        return (
+          classKey !== undefined &&
+          effectiveProperties(catalog.view, classKey).some((property) => property.required)
+        );
+      };
+      if (
+        missingRequired(resolved.subjectClassId, subject) ||
+        missingRequired(resolved.objectClassId, object)
+      ) {
+        evaluated.push({
+          item: resolved.item,
+          status: "invalid",
+          reason: "graph_import_missing_required",
+          resolved: undefined,
+        });
+        continue;
+      }
+      // New entities carry empty properties; error-severity rules that fire on
+      // empty values (e.g. conditional_required absent) block the import just
+      // like the single-object write gate.
+      const ruleBlocked = (classId: Id, existing: Entity | undefined): boolean => {
+        if (existing !== undefined || catalog.view.rules.length === 0) return false;
+        const classKey = catalog.classKeyById.get(classId);
+        if (classKey === undefined) return false;
+        return entityRuleViolations(catalog.view.rules, catalog.view, classKey, {}).some(
+          (violation) => violation.severity === "error",
+        );
+      };
+      if (ruleBlocked(resolved.subjectClassId, subject) || ruleBlocked(resolved.objectClassId, object)) {
+        evaluated.push({
+          item: resolved.item,
+          status: "invalid",
+          reason: "graph_import_rule_violation",
+          resolved: undefined,
+        });
+        continue;
+      }
       const key = canonicalTripleKey(resolved);
       const batchDuplicate = seen.has(key);
       seen.add(key);
       let duplicate = batchDuplicate;
-      if (!duplicate) {
-        const [subject, object] = await Promise.all([
-          scope.entities.findByNaturalKey({
-            namespaceId: catalog.namespaceId,
-            classId: resolved.subjectClassId,
-            normalizedName: resolved.subjectNormalized,
-          }),
-          scope.entities.findByNaturalKey({
-            namespaceId: catalog.namespaceId,
-            classId: resolved.objectClassId,
-            normalizedName: resolved.objectNormalized,
-          }),
-        ]);
-        if (subject !== undefined && object !== undefined) {
-          duplicate = await scope.relations.existsTriple({
-            namespaceId: catalog.namespaceId,
-            relationTypeId: resolved.relationTypeId,
-            subjectId: subject.id,
-            objectId: object.id,
-          });
-        }
+      if (!duplicate && subject !== undefined && object !== undefined) {
+        duplicate = await scope.relations.existsTriple({
+          namespaceId: catalog.namespaceId,
+          relationTypeId: resolved.relationTypeId,
+          subjectId: subject.id,
+          objectId: object.id,
+        });
       }
       if (duplicate) {
         evaluated.push({

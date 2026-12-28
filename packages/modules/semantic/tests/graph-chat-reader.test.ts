@@ -8,6 +8,7 @@ import type {
 import type { KnowledgeGraph } from "../src/domain/graph.js";
 import type { Entity } from "../src/domain/entity.js";
 import type { Relation } from "../src/domain/relation.js";
+import { fakeAuthority, fakeCtx } from "./support/acl.js";
 
 const graph: KnowledgeGraph = {
   id: 1,
@@ -21,6 +22,8 @@ const graph: KnowledgeGraph = {
   name: "Demo",
   description: "",
   status: "active",
+  preventSelfReview: false,
+  requireReviewerRole: "manager",
   createdBy: 9,
   createdAt: new Date(0),
   updatedAt: new Date(0),
@@ -32,6 +35,7 @@ const node: Entity = {
   orgId: 1,
   namespaceId: 2,
   classId: 3,
+  classKey: "policy",
   className: "Policy",
   canonicalName: "退货政策",
   normalizedName: "退货政策",
@@ -99,10 +103,10 @@ describe("GraphChatReader", () => {
             publicId: "ev00000000001",
             content: "14 天无理由退货",
             page: 2,
-            documentId: 5,
-            passageId: 6,
+            documentPublicId: "doc0000000001",
+            passagePublicId: "psg0000000001",
             targetType: "entity" as const,
-            targetId: 7,
+            targetPublicId: "n00000000001",
           },
         ];
       },
@@ -111,10 +115,10 @@ describe("GraphChatReader", () => {
       },
     } as unknown as GraphQueryRepository;
 
-    const reader = new GraphChatReader(graphs, query);
+    const authority = fakeAuthority();
+    const reader = new GraphChatReader(graphs, query, authority);
     const bundles = await reader.collect({
-      orgId: 1,
-      namespaceId: 2,
+      ctx: await fakeCtx(authority, 2),
       question: "退货政策是什么？",
     });
 

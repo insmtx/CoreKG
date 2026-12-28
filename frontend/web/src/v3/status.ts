@@ -8,6 +8,7 @@ const STATUS_LABELS: Record<string, string> = {
   deleted: '已删除',
   proposed: '待审核',
   reviewing: '审核中',
+  under_review: '审核中',
   verified: '已核实',
   published: '已发布',
   approved: '已通过',

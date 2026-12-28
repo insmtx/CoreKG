@@ -2,7 +2,7 @@ import { sql } from "kysely";
 import { AppError, createId, type Db } from "@corekg/framework";
 import type { Id } from "@corekg/shared";
 import type { GraphRepository, NewGraph } from "../application/graph-ports.js";
-import type { GraphStatus, KnowledgeGraph } from "../domain/graph.js";
+import type { GraphReviewerRole, GraphStatus, KnowledgeGraph } from "../domain/graph.js";
 
 interface GraphRow {
   id: string;
@@ -16,6 +16,8 @@ interface GraphRow {
   name: string;
   description: string;
   status: string;
+  prevent_self_review: boolean;
+  require_reviewer_role: string;
   created_by: string | null;
   created_at: Date;
   updated_at: Date;
@@ -25,7 +27,8 @@ const SELECT = sql`
   g.id, g.public_id, g.org_id, g.namespace_id as namespace_id,
   n.public_id as namespace_public_id,
   g.ontology_id, o.public_id as ontology_public_id, o.version as ontology_version,
-  g.name, g.description, g.status, g.created_by, g.created_at, g.updated_at
+  g.name, g.description, g.status, g.prevent_self_review, g.require_reviewer_role,
+  g.created_by, g.created_at, g.updated_at
 `;
 
 const FROM = sql`
@@ -47,6 +50,8 @@ function toGraph(row: GraphRow): KnowledgeGraph {
     name: row.name,
     description: row.description,
     status: row.status as GraphStatus,
+    preventSelfReview: row.prevent_self_review,
+    requireReviewerRole: row.require_reviewer_role as GraphReviewerRole,
     createdBy: row.created_by === null ? null : Number(row.created_by),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -141,6 +146,8 @@ export class PostgresGraphRepository implements GraphRepository {
     name: string | undefined;
     description: string | undefined;
     status: GraphStatus | undefined;
+    preventSelfReview: boolean | undefined;
+    requireReviewerRole: GraphReviewerRole | undefined;
   }): Promise<KnowledgeGraph | undefined> {
     const result = await sql<GraphRow>`
       with updated as (
@@ -148,6 +155,8 @@ export class PostgresGraphRepository implements GraphRepository {
         set name = coalesce(${input.name ?? null}, name),
             description = coalesce(${input.description ?? null}, description),
             status = coalesce(${input.status ?? null}, status),
+            prevent_self_review = coalesce(${input.preventSelfReview ?? null}, prevent_self_review),
+            require_reviewer_role = coalesce(${input.requireReviewerRole ?? null}, require_reviewer_role),
             updated_at = now()
         where org_id = ${input.orgId} and public_id = ${input.publicId}
         returning *

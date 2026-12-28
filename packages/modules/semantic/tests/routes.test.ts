@@ -20,6 +20,9 @@ import type {
   NamespaceDirectory,
   ReadableNamespaces,
 } from "../src/interfaces/http.js";
+import { fakeAuthority } from "./support/acl.js";
+import { fakeAliasMethods, fakeEntityTransactions, fakeEntityWriteMethods } from "./support/entity-repo.js";
+import { emptyGraphQuery, memKnowledgeTransactions } from "./support/knowledge.js";
 
 const caller = { orgId: 1, userId: 9, uinId: 0, employeeId: 0, kind: "user" as const };
 const authenticator: Authenticator = {
@@ -28,6 +31,7 @@ const authenticator: Authenticator = {
 };
 const namespaceDirectory: NamespaceDirectory = { resolve: async (_orgId, ids) => ids.map(() => 2) };
 const allowed: Authorizer = { require: async () => undefined };
+const authority = fakeAuthority();
 const denied: Authorizer = {
   require: async () => {
     throw new AppError("forbidden", 403, "denied");
@@ -35,11 +39,18 @@ const denied: Authorizer = {
 };
 
 const ontology: OntologyPort = {
-  resolveClass: async (_orgId, name) => (name === "Person" ? 10 : undefined),
+  resolveClass: async (_ns, ref) =>
+    ref.name === "Person" || ref.classId === 10
+      ? { classId: 10, classKey: "person", eovId: 100 }
+      : undefined,
   resolveRelationType: async () => undefined,
   validateEntity: async () => ({ ok: true, errors: [] }),
   validateRelation: async () => ({ ok: true, errors: [] }),
   validateFact: async () => ({ ok: true, errors: [] }),
+  resolveFactProperty: async (_ns, _classKey, predicate) =>
+    predicate === "age" ? { propertyId: 7, propertyKey: "age", eovId: 100 } : undefined,
+  boundEovId: async () => 100,
+  effectiveView: async () => undefined,
 };
 
 function entityRepository(): EntityRepository {
@@ -66,6 +77,7 @@ function entityRepository(): EntityRepository {
         orgId: input.orgId,
         namespaceId: input.namespaceId,
         classId: input.classId,
+        classKey: input.classKey,
         className: "Person",
         canonicalName: input.canonicalName,
         normalizedName: input.normalizedName,
@@ -96,7 +108,13 @@ function entityRepository(): EntityRepository {
     async list() {
       return { items: entities, nextCursor: null };
     },
+    ...fakeAliasMethods(),
+    ...fakeEntityWriteMethods(),
   };
+}
+
+function entityService(repo: EntityRepository = entityRepository()): EntityService {
+  return new EntityService(repo, ontology, authority, fakeEntityTransactions(repo));
 }
 
 function factRepository(): FactRepository {
@@ -112,19 +130,51 @@ function factRepository(): FactRepository {
         subjectId: input.subjectId,
         subjectPublicId: "ent-created",
         predicate: input.predicate,
+        effectiveOntologyVersionId: input.effectiveOntologyVersionId,
+        propertyKey: input.propertyKey,
+        propertyId: input.propertyId,
         value: input.value,
         validFrom: input.validFrom,
         validTo: input.validTo,
         recordedAt: input.recordedAt,
         visibility: input.visibility,
         status: input.status,
+        version: 1,
+        confidence: input.confidence,
       };
+    },
+    async findByPublicId() {
+      return undefined;
+    },
+    async findById() {
+      return undefined;
+    },
+    async lockByPublicId() {
+      return undefined;
+    },
+    async update() {
+      return undefined;
+    },
+    async setStatus() {
+      return undefined;
     },
     async list() {
       return { items: [], nextCursor: null };
     },
     async listConflicts() {
       return [];
+    },
+    async listBySubject() {
+      return [];
+    },
+    async findOverlapConflict() {
+      return undefined;
+    },
+    async listRevisions() {
+      return { items: [], nextCursor: null };
+    },
+    async delete() {
+      return false;
     },
   };
 }
@@ -151,6 +201,8 @@ const graphRow: KnowledgeGraph = {
   name: "g1",
   description: "",
   status: "active",
+  preventSelfReview: false,
+  requireReviewerRole: "manager",
   createdBy: 9,
   createdAt: new Date("2026-01-01T00:00:00Z"),
   updatedAt: new Date("2026-01-01T00:00:00Z"),
@@ -345,8 +397,8 @@ describe("semantic routes", () => {
   it("creates an entity without leaking internal ids", async () => {
     const app = server();
     const repo = entityRepository();
-    const entities = new EntityService(repo, ontology);
-    registerEntityRoutes(app, { entities, authenticator, authorizer: allowed, namespaceDirectory });
+    const entities = new EntityService(repo, ontology, authority, fakeEntityTransactions(repo));
+    registerEntityRoutes(app, { entities, authenticator, authorizer: allowed, authority, namespaceDirectory });
 
     const response = await app.inject({
       method: "POST",
@@ -365,9 +417,10 @@ describe("semantic routes", () => {
   it("rejects an unknown field instead of ignoring it", async () => {
     const app = server();
     registerEntityRoutes(app, {
-      entities: new EntityService(entityRepository(), ontology),
+      entities: entityService(),
       authenticator,
       authorizer: allowed,
+      authority,
       namespaceDirectory,
     });
 
@@ -384,9 +437,10 @@ describe("semantic routes", () => {
   it("requires namespace_id when listing", async () => {
     const app = server();
     registerEntityRoutes(app, {
-      entities: new EntityService(entityRepository(), ontology),
+      entities: entityService(),
       authenticator,
       authorizer: allowed,
+      authority,
       namespaceDirectory,
     });
 
@@ -398,12 +452,21 @@ describe("semantic routes", () => {
   it("parses a typed fact value and returns its public subject", async () => {
     const app = server();
     const repo = entityRepository();
-    const entities = new EntityService(repo, ontology);
+    const factsRepo = factRepository();
+    const entities = new EntityService(repo, ontology, authority, fakeEntityTransactions(repo));
     registerFactRoutes(app, {
-      facts: new FactService(factRepository(), repo),
+      facts: new FactService(
+        factsRepo,
+        repo,
+        ontology,
+        authority,
+        memKnowledgeTransactions(factsRepo),
+        emptyGraphQuery(),
+      ),
       entities,
       authenticator,
       authorizer: allowed,
+      authority,
       namespaceDirectory,
     });
 
@@ -433,9 +496,10 @@ describe("semantic routes", () => {
   it("still accepts the deprecated namespace_id field", async () => {
     const app = server();
     registerEntityRoutes(app, {
-      entities: new EntityService(entityRepository(), ontology),
+      entities: entityService(),
       authenticator,
       authorizer: allowed,
+      authority,
       namespaceDirectory,
     });
 
@@ -452,9 +516,10 @@ describe("semantic routes", () => {
   it("denies direct graph routes without namespace access", async () => {
     const app = server();
     registerEntityRoutes(app, {
-      entities: new EntityService(entityRepository(), ontology),
+      entities: entityService(),
       authenticator,
       authorizer: denied,
+      authority,
       namespaceDirectory,
     });
     const response = await app.inject({
@@ -469,7 +534,7 @@ describe("semantic routes", () => {
   it("lists fact conflicts before the facts collection route", async () => {
     const app = server();
     const repo = entityRepository();
-    const entities = new EntityService(repo, ontology);
+    const entities = new EntityService(repo, ontology, authority, fakeEntityTransactions(repo));
     const fact = {
       id: 1,
       publicId: "fct1",
@@ -478,12 +543,17 @@ describe("semantic routes", () => {
       subjectId: 1,
       subjectPublicId: "ent-created",
       predicate: "age",
+      effectiveOntologyVersionId: 100,
+      propertyKey: "age",
+      propertyId: 7,
       value: { type: "number" as const, value: 42 },
       validFrom: new Date("2026-01-01T00:00:00Z"),
       validTo: null,
       recordedAt: new Date("2026-01-01T00:00:00Z"),
       visibility: "space" as const,
       status: "published" as const,
+      version: 1,
+      confidence: null,
     };
     const other = { ...fact, id: 2, publicId: "fct2", value: { type: "number" as const, value: 43 } };
     const factsRepo: FactRepository = {
@@ -498,10 +568,18 @@ describe("semantic routes", () => {
       },
     };
     registerFactRoutes(app, {
-      facts: new FactService(factsRepo, repo),
+      facts: new FactService(
+        factsRepo,
+        repo,
+        ontology,
+        authority,
+        memKnowledgeTransactions(factsRepo),
+        emptyGraphQuery(),
+      ),
       entities,
       authenticator,
       authorizer: allowed,
+      authority,
       namespaceDirectory,
     });
 

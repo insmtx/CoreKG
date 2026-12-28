@@ -1,5 +1,9 @@
 import type { AclAction, AuthenticatedCaller, Id, ResourceType } from "@corekg/shared";
 import { AppError } from "@corekg/framework";
+import type {
+  AuthorizedGraphReadContext,
+  GraphReadContextAuthority,
+} from "@corekg/permission";
 import type { FastifyRequest } from "fastify";
 import type { z } from "zod";
 
@@ -74,6 +78,22 @@ export async function requireNamespace(
   });
 }
 
+/**
+ * Mints the read capability for graph read routes. `issue` authorizes the
+ * space read itself, so it replaces a separate `requireNamespace(..., "read")`.
+ */
+export function issueGraphReadContext(
+  authority: GraphReadContextAuthority,
+  caller: Caller,
+  namespaceId: Id,
+): Promise<AuthorizedGraphReadContext> {
+  return authority.issue({
+    caller,
+    namespaceId,
+    resourceTypes: ["space", "entity", "relation", "fact", "document", "passage", "evidence"],
+  });
+}
+
 /** Body namespace public id: `namespace_id` wins, with deprecated `namespace_id` fallback. */
 export function bodyNamespaceId(input: {
   namespace_id?: string | undefined;
@@ -115,6 +135,45 @@ export function queryDate(request: FastifyRequest, field: string): Date | undefi
   const value = new Date(raw);
   if (Number.isNaN(value.getTime())) {
     throw new AppError("invalid_argument", 400, `${field} must be an ISO timestamp`);
+  }
+  return value;
+}
+
+/** Strict boolean flag: only "true"/"false" are accepted. */
+export function queryBool(request: FastifyRequest, field: string): boolean | undefined {
+  const raw = queryString(request, field);
+  if (raw === undefined) return undefined;
+  if (raw !== "true" && raw !== "false") {
+    throw new AppError("invalid_argument", 400, `${field} must be true or false`);
+  }
+  return raw === "true";
+}
+
+/** Optional delete reason from a JSON body `{reason}` or the `reason` query. */
+export function deleteReason(request: FastifyRequest): string {
+  const body = request.body;
+  let reason: unknown;
+  if (body !== undefined && body !== null) {
+    if (typeof body !== "object" || Array.isArray(body)) {
+      throw new AppError("invalid_argument", 400, "invalid request body");
+    }
+    reason = (body as Record<string, unknown>).reason;
+  }
+  if (reason === undefined) {
+    reason = queryString(request, "reason");
+  }
+  if (reason === undefined) return "";
+  if (typeof reason !== "string" || reason.length > 2000) {
+    throw new AppError("invalid_argument", 400, "reason must be a string of at most 2000 characters");
+  }
+  return reason;
+}
+
+/** Public path parameter (public ids are opaque strings, never internal ids). */
+export function pathParam(request: { params: unknown }, field: string): string {
+  const value = (request.params as Record<string, unknown>)[field];
+  if (typeof value !== "string" || value === "") {
+    throw new AppError("invalid_argument", 400, `${field} is required`);
   }
   return value;
 }

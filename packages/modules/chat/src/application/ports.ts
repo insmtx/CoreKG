@@ -316,7 +316,7 @@ export interface GraphChatEvidence {
   publicId: string;
   content: string;
   page: number | null;
-  targetType: "entity" | "relation";
+  targetType: "entity" | "relation" | "fact" | "event";
 }
 
 export interface GraphChatBundle {

@@ -57,7 +57,7 @@ v3.<minor>_<seq>__<action>.sql
 
 ## 权限与命名
 
-索引统一前缀：`uk_` 唯一索引，`idx_` 普通索引；外键 `fk_<table>_<ref>`。所有业务表带 `org_id`、`namespace_id`（或可推导父外键），并建 `(namespace_id, status)` 索引；插件资源表同样遵守。
+索引统一前缀：`uk_` 唯一索引，`idx_` 普通索引；外键 `fk_<table>_<ref>`。所有业务表带 `org_id`、`namespace_id`（或可推导父外键），并建 `(namespace_id, status)` 索引；插件资源表同样遵守。豁免：`ontology_families` 为 org 级本体家族资源，不带 `namespace_id` 与 `status`（迁移 `v3.6_0002__create_ontology_foundation.sql`），不建 `(namespace_id, status)` 索引。
 
 ## 编写注意事项
 

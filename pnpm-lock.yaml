@@ -254,6 +254,9 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/modules/storage
     devDependencies:
+      kysely:
+        specifier: ^0.29.9
+        version: 0.29.9
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -860,9 +863,15 @@ importers:
 
   packages/modules/curation:
     dependencies:
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework
+      '@corekg/permission':
+        specifier: workspace:*
+        version: link:../permission
       '@corekg/shared':
         specifier: workspace:*
         version: link:../../shared
@@ -978,6 +987,9 @@ importers:
 
   packages/modules/extraction:
     dependencies:
+      '@corekg/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework
@@ -1348,6 +1360,12 @@ importers:
       '@corekg/passage':
         specifier: workspace:*
         version: link:../passage
+      '@corekg/permission':
+        specifier: workspace:*
+        version: link:../permission
+      '@corekg/semantic':
+        specifier: workspace:*
+        version: link:../semantic
       '@fastify/multipart':
         specifier: ^9.4.0
         version: 9.4.0
@@ -1373,9 +1391,6 @@ importers:
       '@corekg/model-gateway':
         specifier: workspace:*
         version: link:../model-gateway
-      '@corekg/permission':
-        specifier: workspace:*
-        version: link:../permission
       kysely:
         specifier: ^0.29.9
         version: 0.29.9
@@ -1397,6 +1412,9 @@ importers:
       '@corekg/framework':
         specifier: workspace:*
         version: link:../../framework
+      '@corekg/permission':
+        specifier: workspace:*
+        version: link:../permission
       '@corekg/shared':
         specifier: workspace:*
         version: link:../../shared

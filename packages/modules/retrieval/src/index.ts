@@ -12,13 +12,32 @@ export type {
   RetrievalFigureBlock,
   RetrievalInput,
   RetrievalItem,
+  RetrievalKnowledgeType,
   RetrievalMode,
   RetrievalOutput,
   RetrievalTableBlock,
+  GraphRetrievalItem,
 } from "./domain/retrieval.js";
 export { RetrievalService } from "./application/retrieval-service.js";
+export { GraphRetriever } from "./application/graph-retriever.js";
+export type { GraphRetrieverDeps } from "./application/graph-retriever.js";
+export {
+  classifyIntent,
+  mergeIntentWeights,
+  DEFAULT_INTENT_WEIGHTS,
+} from "./application/intent-weights.js";
+export type {
+  RetrievalIntent,
+  IntentWeightKey,
+  IntentWeights,
+  IntentWeightTable,
+  IntentWeightOverrides,
+} from "./application/intent-weights.js";
 export type {
   EvidenceLookupPort,
+  GraphRetrieverInput,
+  GraphRetrieverPort,
+  GraphRetrieverResult,
   QaHit,
   QaSearchPort,
   QueryEmbedder,

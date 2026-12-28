@@ -1,0 +1,4 @@
+[submodule "products/insgraph"]
+	path = products/insgraph
+	url = git@github.com:insmtx/InsGraph.git
+	branch = main
