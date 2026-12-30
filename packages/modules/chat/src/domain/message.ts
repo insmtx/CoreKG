@@ -30,6 +30,9 @@ export interface PassageChatReference extends ChatReferenceBase {
 
 export interface QaChatReference extends ChatReferenceBase {
   kind: "qa";
+  sourceDocumentPublicId?: string | undefined;
+  sourceSheetPublicId?: string | undefined;
+  sourceRow?: number | undefined;
 }
 
 /** Non-document citations: Excel sheets and graph entities/relations/evidence. */
@@ -56,6 +59,9 @@ export function normalizeChatReference(raw: unknown): ChatReference {
     blockId: string;
     headingPath?: string[];
     quote?: string;
+    sourceDocumentPublicId?: string;
+    sourceSheetPublicId?: string;
+    sourceRow?: number;
   };
   if (value.kind === "passage" || value.kind === "qa" || value.kind === "external") {
     return value as ChatReference;
@@ -68,7 +74,17 @@ export function normalizeChatReference(raw: unknown): ChatReference {
     ...(value.quote === undefined ? {} : { quote: value.quote }),
   };
   if (value.type === "qa_pair") {
-    return { ...base, kind: "qa" };
+    return {
+      ...base,
+      kind: "qa",
+      ...(value.sourceDocumentPublicId === undefined
+        ? {}
+        : { sourceDocumentPublicId: value.sourceDocumentPublicId }),
+      ...(value.sourceSheetPublicId === undefined
+        ? {}
+        : { sourceSheetPublicId: value.sourceSheetPublicId }),
+      ...(value.sourceRow === undefined ? {} : { sourceRow: value.sourceRow }),
+    };
   }
   if (typeof value.passagePublicId === "string") {
     return {

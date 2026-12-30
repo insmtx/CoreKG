@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Alert, App, Button, Popconfirm, Space, Table, Tag, Typography } from 'antd'
 import type { TableProps } from 'antd'
-import type { DatabaseConnectionResponse } from '@corekg/contracts'
+import type { DatabaseConnectionResponse, SourceResponse } from '@corekg/contracts'
 import { useTranslation } from 'react-i18next'
 import { HttpError } from '@/api/v3/client'
 import {
@@ -12,6 +12,7 @@ import {
   testDatabaseConnection,
   updateDatabaseConnection,
 } from '@/api/v3/domains/database'
+import { createSource, listSources, triggerSourceSync } from '@/api/v3/domains/sources'
 import { PageState } from '../../components/PageState'
 import { color, fontSize, space } from '../../design/tokens'
 import { statusLabel } from '../../status'
@@ -22,6 +23,38 @@ import { SchemaBrowser } from './database/SchemaBrowser'
 import { SqlWorkspace } from './database/SqlWorkspace'
 
 type Failure = { kind: 'forbidden' } | { kind: 'error'; message: string }
+
+function configConnectionId(config: unknown): string | undefined {
+  if (typeof config !== 'object' || config === null || Array.isArray(config)) return undefined
+  const value = (config as Record<string, unknown>).connection_id
+  return typeof value === 'string' ? value : undefined
+}
+
+function linkedKnowledgeSource(
+  sources: SourceResponse[],
+  connectionId: string,
+): SourceResponse | undefined {
+  return sources.find(
+    (source) =>
+      source.source_type === 'database' &&
+      source.status !== 'deleted' &&
+      configConnectionId(source.config) === connectionId,
+  )
+}
+
+function sourceSyncLabel(status: SourceResponse['sync_status']): string {
+  if (status === 'syncing') return '同步中'
+  if (status === 'succeeded') return '已同步'
+  if (status === 'failed') return '同步失败'
+  return '待同步'
+}
+
+function sourceSyncColor(status: SourceResponse['sync_status']): string {
+  if (status === 'syncing') return 'processing'
+  if (status === 'succeeded') return 'green'
+  if (status === 'failed') return 'red'
+  return 'default'
+}
 
 function classify(caught: unknown, fallback: string): Failure {
   if (caught instanceof HttpError && caught.status === 403) {
@@ -50,6 +83,7 @@ export function DatabaseConnectionsPage() {
   const pluginsResolved = pluginEntry !== undefined && pluginEntry.loaded && !pluginEntry.loading
 
   const [connections, setConnections] = useState<DatabaseConnectionResponse[]>([])
+  const [sources, setSources] = useState<SourceResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [reload, setReload] = useState(0)
@@ -58,6 +92,7 @@ export function DatabaseConnectionsPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<DatabaseConnectionResponse | null>(null)
   const [saving, setSaving] = useState(false)
+  const [sourceBusyId, setSourceBusyId] = useState<string | null>(null)
 
   const refresh = useCallback(() => setReload((count) => count + 1), [])
 
@@ -72,8 +107,14 @@ export function DatabaseConnectionsPage() {
     setFailure(null)
     void (async () => {
       try {
-        const body = await listDatabaseConnections(id)
-        if (!cancelled) setConnections(body.items)
+        const [body, sourceBody] = await Promise.all([
+          listDatabaseConnections(id),
+          listSources(id).catch(() => ({ items: [] as SourceResponse[] })),
+        ])
+        if (!cancelled) {
+          setConnections(body.items)
+          setSources(sourceBody.items)
+        }
       } catch (caught) {
         if (!cancelled) setFailure(classify(caught, '加载数据库连接失败'))
       } finally {
@@ -87,6 +128,17 @@ export function DatabaseConnectionsPage() {
 
   const canManage = namespace?.is_admin === true && databaseEnabled
   const selected = connections.find((item) => item.id === selectedId) ?? null
+  const syncing = sources.some((source) => source.sync_status === 'syncing')
+
+  useEffect(() => {
+    if (id === '' || !syncing) return
+    const timer = window.setInterval(() => {
+      void listSources(id)
+        .then((body) => setSources(body.items))
+        .catch(() => undefined)
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [id, syncing])
 
   useEffect(() => {
     if (selectedId !== null && !connections.some((item) => item.id === selectedId)) {
@@ -114,6 +166,51 @@ export function DatabaseConnectionsPage() {
       refresh()
     } catch (caught) {
       message.error(caught instanceof Error ? caught.message : '删除数据库连接失败')
+    }
+  }
+
+  async function connectKnowledgeSource(connection: DatabaseConnectionResponse) {
+    if (sourceBusyId !== null) return
+    if (connection.allowed_tables.length === 0) {
+      message.warning('请先编辑连接，在“表白名单”中配置至少一张表')
+      return
+    }
+    setSourceBusyId(connection.id)
+    try {
+      const created = await createSource({
+        namespace_id: id,
+        source_type: 'database',
+        name: `数据库·${connection.name}`.slice(0, 128),
+        config: { connection_id: connection.id, sync_mode: 'table', batch_size: 200 },
+      })
+      await triggerSourceSync(created.id)
+      setSources((items) => [
+        ...items.filter((item) => item.id !== created.id),
+        { ...created, sync_status: 'syncing' },
+      ])
+      message.success('已接入问答知识源并提交同步')
+    } catch (caught) {
+      message.error(
+        caught instanceof Error && caught.message !== '' ? caught.message : '接入问答知识源失败',
+      )
+    } finally {
+      setSourceBusyId(null)
+    }
+  }
+
+  async function syncKnowledgeSource(connection: DatabaseConnectionResponse, source: SourceResponse) {
+    if (sourceBusyId !== null) return
+    setSourceBusyId(connection.id)
+    try {
+      await triggerSourceSync(source.id)
+      setSources((items) =>
+        items.map((item) => (item.id === source.id ? { ...item, sync_status: 'syncing' } : item)),
+      )
+      message.success('已提交同步')
+    } catch (caught) {
+      message.error(caught instanceof Error && caught.message !== '' ? caught.message : '提交同步失败')
+    } finally {
+      setSourceBusyId(null)
     }
   }
 
@@ -207,13 +304,63 @@ export function DatabaseConnectionsPage() {
         ),
     },
     {
+      title: '问答知识源',
+      key: 'knowledge_source',
+      render: (_, row) => {
+        const source = linkedKnowledgeSource(sources, row.id)
+        if (source === undefined) {
+          return row.allowed_tables.length === 0 ? <Tag>需配置允许表</Tag> : <Tag>未接入</Tag>
+        }
+        return (
+          <Space size={space.xs}>
+            <Tag color={sourceSyncColor(source.sync_status)}>
+              {sourceSyncLabel(source.sync_status)}
+            </Tag>
+            {source.last_sync_at !== null && (
+              <Typography.Text style={{ color: color.textTertiary, fontSize: fontSize.small }}>
+                {source.last_sync_at}
+              </Typography.Text>
+            )}
+          </Space>
+        )
+      },
+    },
+    {
       title: '操作',
       key: 'actions',
-      render: (_, row) => (
+      render: (_, row) => {
+        const linked = linkedKnowledgeSource(sources, row.id)
+        return (
         <Space size={space.xs}>
           <Button type="link" size="small" onClick={() => setSelectedId(row.id)}>
             浏览
           </Button>
+          {canManage &&
+            (linked === undefined ? (
+              <Button
+                type="link"
+                size="small"
+                disabled={row.allowed_tables.length === 0 || sourceBusyId !== null}
+                loading={sourceBusyId === row.id}
+                title={
+                  row.allowed_tables.length === 0
+                    ? '请先编辑连接并配置表白名单'
+                    : undefined
+                }
+                onClick={() => void connectKnowledgeSource(row)}
+              >
+                接入问答
+              </Button>
+            ) : (
+              <Button
+                type="link"
+                size="small"
+                loading={sourceBusyId === row.id}
+                onClick={() => void syncKnowledgeSource(row, linked)}
+              >
+                重新同步
+              </Button>
+            ))}
           {canManage && (
             <Button
               type="link"
@@ -246,7 +393,8 @@ export function DatabaseConnectionsPage() {
             </Popconfirm>
           )}
         </Space>
-      ),
+        )
+      },
     },
   ]
 
@@ -304,6 +452,7 @@ export function DatabaseConnectionsPage() {
             <li>支持 PostgreSQL、MySQL、ClickHouse 三类主流数据库。</li>
             <li>统一通过连接账号控制访问权限。</li>
             <li>所有数据库连接仅开放只读权限，不做写入能力。</li>
+            <li>配置表白名单后可将连接「接入问答」，表数据会按表生成 Markdown 文档并进入检索问答知识源。</li>
           </ul>
         }
       />

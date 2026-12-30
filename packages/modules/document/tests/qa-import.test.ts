@@ -211,6 +211,13 @@ function routeApp(
   options: {
     gate?: NamespacePluginGate;
     authorizer?: { require: () => Promise<void> };
+    resolveFileSource?: (input: {
+      orgId: number;
+      namespaceId: number;
+      fileName: string;
+      sheetName: string;
+      sheetIndex: number;
+    }) => Promise<{ documentPublicId: string; sheetPublicId?: string } | undefined>;
   } = {},
 ) {
   const captured: RouteCaptured = { previewCalls: 0, readFileCalls: 0 };
@@ -244,6 +251,9 @@ function routeApp(
     spaces,
     authorizer: options.authorizer ?? allowAuthorizer,
     ...(options.gate === undefined ? {} : { gate: options.gate }),
+    ...(options.resolveFileSource === undefined
+      ? {}
+      : { resolveFileSource: options.resolveFileSource }),
   });
   return { app, captured };
 }
@@ -391,6 +401,39 @@ describe("qa import routes", () => {
     expect(multipart.statusCode).toBe(403);
     expect(captured.readFileCalls).toBe(0);
     expect(captured.previewCalls).toBe(0);
+    await app.close();
+  });
+
+  it("returns source document, sheet and row for workbook imports", async () => {
+    const { app } = routeApp({
+      resolveFileSource: async () => ({
+        documentPublicId: "doc32",
+        sheetPublicId: "sheet128",
+      }),
+    });
+    const form = multipartForm(
+      { namespace_id: "ns1" },
+      { name: "qa.csv", body: "question,answer\nWhat is the SLA?,24 hours\n" },
+    );
+    const response = await app.inject({
+      method: "POST",
+      url: "/v3/qa-pairs/import",
+      headers: { authorization: "Bearer good", ...form.headers },
+      payload: form.payload,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      items: [
+        {
+          question: "What is the SLA?",
+          answer: "24 hours",
+          source_document_public_id: "doc32",
+          source_sheet_public_id: "sheet128",
+          source_row: 2,
+        },
+      ],
+      total: 1,
+    });
     await app.close();
   });
 });

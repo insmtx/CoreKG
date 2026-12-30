@@ -104,6 +104,31 @@ describe("context service", () => {
     expect(result.degraded).toEqual(["rerank_unavailable"]);
   });
 
+  it("passes the raw subject query as scopeQuery while keeping template keywords for recall", async () => {
+    let captured: { query?: string | undefined; scopeQuery?: string | undefined } = {};
+    const service = new ContextService({
+      retrieval: {
+        async query(input) {
+          captured = { query: input.query, scopeQuery: input.scopeQuery };
+          return { degraded: [], items: [] };
+        },
+      },
+    });
+    await service.resolve({
+      orgId: 1,
+      namespaceId: 10,
+      subject: { type: "user", id: 2 },
+      task: {
+        type: "qa",
+        subjects: [{ type: "question", name: "第一部分 总则 讲了什么" }],
+      },
+    });
+    expect(captured.query).toContain("第一部分 总则 讲了什么");
+    expect(captured.query).toContain("文档");
+    expect(captured.query).toContain("知识库");
+    expect(captured.scopeQuery).toBe("第一部分 总则 讲了什么");
+  });
+
   it("requires at least one namespace", async () => {
     const service = new ContextService({ retrieval: retrievalOf([]) });
     await expect(

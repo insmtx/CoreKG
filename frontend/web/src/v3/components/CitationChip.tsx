@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { color, fontSize, radius, space } from '../design/tokens'
 import {
   chatReferencePath,
+  qaReferencePath,
   referenceHeadingTail,
   shortReferenceId,
   type ChatReferenceItem,
@@ -28,6 +29,12 @@ export function CitationChip({
   }
   const docId = reference.kind === 'passage' ? (reference.document_public_id ?? '') : ''
   const isQa = reference.kind === 'qa'
+  const sourcePath =
+    reference.kind === 'passage' && docId !== ''
+      ? chatReferencePath(namespaceId, reference)
+      : reference.kind === 'qa'
+        ? qaReferencePath(namespaceId, reference)
+        : undefined
   const tail = referenceHeadingTail(reference)
   const content = (
     <div
@@ -77,10 +84,8 @@ export function CitationChip({
           {reference.quote}
         </div>
       )}
-      {reference.kind === 'passage' && docId !== '' && (
-        <Link to={chatReferencePath(namespaceId, reference)}>
-          {t('v3.namespace.pages.search.locateSource')}
-        </Link>
+      {sourcePath !== undefined && (
+        <Link to={sourcePath}>{t('v3.namespace.pages.search.locateSource')}</Link>
       )}
     </div>
   )

@@ -209,6 +209,9 @@ export interface QaPairRepository {
     question: string;
     answer: string;
     sourceFrom: string;
+    sourceDocumentPublicId?: string | null | undefined;
+    sourceSheetPublicId?: string | null | undefined;
+    sourceRow?: number | null | undefined;
     createdBy: number;
   }): Promise<QaPair>;
   update(trx: Trx, input: {

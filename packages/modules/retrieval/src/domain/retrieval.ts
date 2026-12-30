@@ -26,6 +26,8 @@ export interface RetrievalInput {
   includeEvidence?: boolean | undefined;
   knowledgeTypes?: RetrievalKnowledgeType[] | undefined;
   aclSubject: { type: "user" | "api_key"; id: number };
+  /** Original question without template/expansion keywords, used for explicit scope detection. */
+  scopeQuery?: string | undefined;
 }
 
 export interface RetrievalEvidenceRef {
@@ -90,6 +92,9 @@ export interface QaRetrievalItem extends RetrievalItemBase {
   kind: "qa";
   qaPublicId: string;
   question: string;
+  sourceDocumentPublicId?: string | undefined;
+  sourceSheetPublicId?: string | undefined;
+  sourceRow?: number | undefined;
 }
 
 /** Graph knowledge hit; evidence carries anchors only, never raw content. */

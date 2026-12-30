@@ -110,6 +110,9 @@ export interface RetrievalQaItemResponse {
   namespace_id: string;
   question: string;
   content: string;
+  source_document_public_id?: string;
+  source_sheet_public_id?: string;
+  source_row?: number;
   scores: RetrievalScores;
 }
 
@@ -163,6 +166,9 @@ export interface InternalRetrievalQaItemResponse {
   namespace_id: number;
   question: string;
   content: string;
+  source_document_public_id?: string;
+  source_sheet_public_id?: string;
+  source_row?: number;
   scores: RetrievalScores;
 }
 

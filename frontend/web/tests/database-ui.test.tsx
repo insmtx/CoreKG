@@ -71,6 +71,20 @@ const CONNECTION = {
   updated_at: '2026-12-15T00:00:00.000Z',
 }
 
+const KNOWLEDGE_SOURCE = {
+  id: 'src1',
+  namespace_id: 'ns1',
+  source_type: 'database' as const,
+  name: '数据库·erp',
+  config: { connection_id: 'conn1', sync_mode: 'table', batch_size: 200 },
+  sync_mode: 'manual' as const,
+  schedule_cron: '',
+  sync_status: 'succeeded' as const,
+  last_sync_at: '2026-12-29T00:00:00.000Z',
+  status: 'active' as const,
+  created_at: '2026-12-29T00:00:00.000Z',
+}
+
 const HISTORY_RECORD = {
   id: 'rec1',
   connection_id: 'conn1',
@@ -113,6 +127,11 @@ function connectionRoutes(overrides: RouteStub[] = []): RouteStub[] {
       method: 'GET',
       match: (url) => url === '/v3/namespaces/ns1/plugins',
       body: { items: [databasePlugin(true)] },
+    },
+    {
+      method: 'GET',
+      match: (url) => url === '/v3/sources?namespace_id=ns1',
+      body: { items: [] },
     },
     {
       method: 'GET',
@@ -880,6 +899,85 @@ describe('namespace database page UI', () => {
 
     expect(container.textContent).toContain('商品乙')
     expect(container.textContent).not.toContain('订单甲')
+  })
+
+  it('connects a database connection to the QA knowledge source and triggers table sync', async () => {
+    setupNamespace(true)
+    const created = { ...KNOWLEDGE_SOURCE, sync_status: 'idle' as const, last_sync_at: null }
+    const calls = stubFetch(
+      connectionRoutes([
+        {
+          method: 'POST',
+          match: (url) => url === '/v3/sources',
+          body: created,
+          status: 201,
+        },
+        {
+          method: 'POST',
+          match: (url) => url === '/v3/sources/src1/sync',
+          body: {
+            record: {
+              id: 'sync1',
+              source_id: 1,
+              mode: 'manual',
+              result: 'running',
+              created_count: 0,
+              updated_count: 0,
+              deleted_count: 0,
+              failed_count: 0,
+              error: '',
+              started_at: '2026-12-29T00:00:00.000Z',
+              finished_at: null,
+            },
+            job_id: 10,
+          },
+          status: 202,
+        },
+      ]),
+    )
+
+    const container = await renderPage()
+    const connect = findButton(container, '接入问答')
+    expect(connect).toBeDefined()
+    await click(connect!)
+
+    const create = calls.find(
+      (call) => call.init.method === 'POST' && call.url === '/v3/sources',
+    )
+    expect(create).toBeDefined()
+    expect(JSON.parse(String(create?.init.body))).toEqual({
+      namespace_id: 'ns1',
+      source_type: 'database',
+      name: '数据库·erp',
+      config: { connection_id: 'conn1', sync_mode: 'table', batch_size: 200 },
+    })
+    expect(
+      calls.some(
+        (call) => call.init.method === 'POST' && call.url === '/v3/sources/src1/sync',
+      ),
+    ).toBe(true)
+    expect(container.textContent).toContain('同步中')
+    expect(findButton(container, '重新同步')).toBeDefined()
+    expect(document.body.textContent).toContain('已接入问答知识源并提交同步')
+  })
+
+  it('requires an allowed table whitelist before connecting to the QA knowledge source', async () => {
+    setupNamespace(true)
+    stubFetch(
+      connectionRoutes([
+        {
+          method: 'GET',
+          match: (url) => url === '/v3/namespaces/ns1/database/connections',
+          body: { items: [{ ...CONNECTION, allowed_tables: [] }] },
+        },
+      ]),
+    )
+
+    const container = await renderPage()
+    expect(container.textContent).toContain('需配置允许表')
+    const connect = findButton(container, '接入问答')
+    expect(connect).toBeDefined()
+    expect(connect!.disabled).toBe(true)
   })
 })
 

@@ -34,6 +34,26 @@ describe("qa pair contracts", () => {
       }).success,
     ).toBe(true);
     expect(
+      qaPairBulkCreateSchema.safeParse({
+        namespace_id: "ns1",
+        items: [
+          {
+            question: "q",
+            answer: "a",
+            source_document_public_id: "doc1",
+            source_sheet_public_id: "sheet1",
+            source_row: 5,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      qaPairBulkCreateSchema.safeParse({
+        namespace_id: "ns1",
+        items: [{ question: "q", answer: "a", source_row: 2 }],
+      }).success,
+    ).toBe(false);
+    expect(
       qaPairSetEnabledSchema.safeParse({ namespace_id: "ns1", ids: [], enabled: true }).success,
     ).toBe(false);
     expect(

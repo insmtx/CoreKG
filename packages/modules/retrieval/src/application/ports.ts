@@ -112,6 +112,9 @@ export interface QaHit {
   answer: string;
   createdAt: Date;
   score: number;
+  sourceDocumentPublicId?: string | undefined;
+  sourceSheetPublicId?: string | undefined;
+  sourceRow?: number | undefined;
 }
 
 export interface GraphRetrieverInput {

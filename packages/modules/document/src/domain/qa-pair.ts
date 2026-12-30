@@ -42,6 +42,9 @@ export interface QaPair {
   question: string;
   answer: string;
   sourceFrom: string;
+  sourceDocumentPublicId: string | null;
+  sourceSheetPublicId: string | null;
+  sourceRow: number | null;
   status: QaPairStatus;
   createdAt: Date;
   updatedAt: Date;

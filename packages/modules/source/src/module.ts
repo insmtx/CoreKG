@@ -19,7 +19,6 @@ import { PostgresDatabaseConnectionRepository } from "./infrastructure/postgres-
 import { PostgresDatabaseConnectionCleanupRepository } from "./infrastructure/postgres-database-cleanup.repository.js";
 import { PostgresDatabaseHistoryRepository } from "./infrastructure/postgres-database-history.repository.js";
 import { PostgresSourceRepository } from "./infrastructure/postgres-source.repository.js";
-import { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
 import { registerDatabaseRoutes } from "./interfaces/database.routes.js";
 import { registerDatabaseAgentRoutes } from "./interfaces/database-agent.routes.js";
 import {
@@ -108,15 +107,6 @@ export function createSourceModule(deps: SourceModuleDeps): ModuleDefinition {
       const spaces = resolve(deps.spaces, context.db);
       const authorizer = resolve(deps.authorizer, context.db);
       registerSourceRoutes(app, { service, authenticator, spaces, authorizer });
-      registerDbBrowserRoutes(app, {
-        service,
-        connectors,
-        authenticator,
-        spaces,
-        authorizer,
-        gate,
-        ...(connections === undefined ? {} : { connections }),
-      });
       if (connections !== undefined) {
         registerDatabaseRoutes(app, {
           connections,

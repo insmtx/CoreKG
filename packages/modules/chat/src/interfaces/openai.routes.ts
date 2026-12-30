@@ -197,6 +197,13 @@ function referenceResponse(reference: ChatReference): ChatReferenceResponse {
       type: reference.type,
       page: reference.page,
       block_id: reference.blockId,
+      ...(reference.sourceDocumentPublicId === undefined
+        ? {}
+        : { source_document_public_id: reference.sourceDocumentPublicId }),
+      ...(reference.sourceSheetPublicId === undefined
+        ? {}
+        : { source_sheet_public_id: reference.sourceSheetPublicId }),
+      ...(reference.sourceRow === undefined ? {} : { source_row: reference.sourceRow }),
     };
   }
   if (reference.kind === "external") {

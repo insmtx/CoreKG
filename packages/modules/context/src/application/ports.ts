@@ -71,6 +71,9 @@ export interface QaContextRetrievalItem {
   namespaceId: number;
   question: string;
   content: string;
+  sourceDocumentPublicId?: string | undefined;
+  sourceSheetPublicId?: string | undefined;
+  sourceRow?: number | undefined;
   tokenCount?: number | undefined;
   createdAt?: Date | undefined;
   scores: { final: number };
@@ -90,6 +93,7 @@ export interface ContextRetrievalPort {
     topK?: number;
     includeEvidence?: boolean;
     aclSubject: { type: "user" | "api_key"; id: number };
+    scopeQuery?: string;
   }): Promise<{
     degraded: string[];
     items: ContextRetrievalItem[];

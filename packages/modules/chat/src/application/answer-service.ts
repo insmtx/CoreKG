@@ -16,6 +16,13 @@ export function chatReferenceOf(item: ContextItem): ChatReference {
       page: null,
       blockId: "",
       quote: item.content,
+      ...(item.sourceDocumentPublicId === undefined
+        ? {}
+        : { sourceDocumentPublicId: item.sourceDocumentPublicId }),
+      ...(item.sourceSheetPublicId === undefined
+        ? {}
+        : { sourceSheetPublicId: item.sourceSheetPublicId }),
+      ...(item.sourceRow === undefined ? {} : { sourceRow: item.sourceRow }),
     };
   }
   const evidence = item.evidence[0];
@@ -31,6 +38,19 @@ export function chatReferenceOf(item: ContextItem): ChatReference {
     ...(item.headingPath === undefined ? {} : { headingPath: item.headingPath }),
     quote: item.content,
   };
+}
+
+/** Formats one context item for the grounded prompt; QA pairs keep their question. */
+function contextLineOf(item: ContextItem, label: number): string {
+  if (item.kind === "qa") {
+    return `[${label}] 标准问答对 问题：${item.question} 答案：${item.content}`;
+  }
+  const headingPath = item.headingPath;
+  const heading =
+    headingPath === undefined || headingPath.length === 0
+      ? ""
+      : ` 标题：${headingPath.join(" / ")}`;
+  return `[${label}]${heading} ${item.content}`;
 }
 
 export interface AnswerDeps {
@@ -90,12 +110,7 @@ export class AnswerService {
     const references: ChatReference[] = [];
     const lines = context.items.map((item, index) => {
       references.push(chatReferenceOf(item));
-      const headingPath = item.kind === "passage" ? item.headingPath : undefined;
-      const heading =
-        headingPath === undefined || headingPath.length === 0
-          ? ""
-          : ` 标题：${headingPath.join(" / ")}`;
-      return `[${index + 1}]${heading} ${item.content}`;
+      return contextLineOf(item, index + 1);
     });
 
     return {
@@ -189,12 +204,7 @@ export class AgentAnswer {
           continue;
         }
         references.set(refPublicId, chatReferenceOf(item));
-        const headingPath = item.kind === "passage" ? item.headingPath : undefined;
-        const heading =
-          headingPath === undefined || headingPath.length === 0
-            ? ""
-            : ` 标题：${headingPath.join(" / ")}`;
-        blocks.push(`[${references.size}]${heading} ${item.content}`);
+        blocks.push(contextLineOf(item, references.size));
       }
       for (const marker of context.degraded) {
         degraded.add(marker);
