@@ -92,6 +92,9 @@ export interface QaRetrievalItem extends RetrievalItemBase {
   kind: "qa";
   qaPublicId: string;
   question: string;
+  sourceDocumentPublicId?: string | undefined;
+  sourceSheetPublicId?: string | undefined;
+  sourceRow?: number | undefined;
 }
 
 /** Graph knowledge hit; evidence carries anchors only, never raw content. */

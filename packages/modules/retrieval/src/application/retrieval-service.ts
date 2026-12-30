@@ -215,7 +215,9 @@ export class RetrievalService {
               .search({
                 orgId: input.orgId,
                 namespaceIds: qaNamespaceIds,
-                query: searchQuery,
+                // QA pairs are indexed by their stored question text; use the
+                // raw question (scopeQuery) instead of template-expanded query.
+                query: scopeQuery,
                 limit: topK,
               })
               .then((hits) => ({ ok: true as const, hits }))
@@ -481,19 +483,26 @@ export class RetrievalService {
     items: RankedItem[],
     degraded: Set<RetrievalDegradation>,
   ): Promise<RankedItem[]> {
-    const firstPool = items.slice(0, this.config.rerankCandidates);
-    const rest = items.slice(this.config.rerankCandidates);
-    const titleHeadingMatches = items.filter(
+    // Curated QA pairs are matched by their stored question text, not by
+    // passage similarity. Sending their short answer to the passage reranker
+    // produces near-zero scores and pushes them below ordinary passages, so
+    // keep them out of the rerank pool and preserve their match priority.
+    const qaItems = items.filter((item) => item.kind === "qa");
+    const candidates = items.filter((item) => item.kind !== "qa");
+    if (candidates.length === 0) return items;
+    const firstPool = candidates.slice(0, this.config.rerankCandidates);
+    const rest = candidates.slice(this.config.rerankCandidates);
+    const titleHeadingMatches = candidates.filter(
       (item) => item.headingMatch && item.titleMatch && !item.isToc,
     );
-    const headingMatches = items.filter(
+    const headingMatches = candidates.filter(
       (item) => item.headingMatch && !item.titleMatch && !item.isToc,
     );
     const titleMatches = rest.filter(
       (item) => item.titleMatch && !item.headingMatch && !item.isToc,
     );
-    let pool = firstPool;
-    let tail = rest;
+    let pool: RankedItem[] = firstPool;
+    let tail: RankedItem[] = rest;
     if (titleHeadingMatches.length > 0 || headingMatches.length > 0 || titleMatches.length > 0) {
       // Ensure passages whose title/heading path matches the question (e.g.
       // "钻机技术协议第二部分...") enter the rerank pool even when their raw
@@ -512,7 +521,7 @@ export class RetrievalService {
         if (selected.length >= this.config.rerankCandidates) break;
       }
       pool = selected;
-      tail = items.filter((item) => !selectedSet.has(item));
+      tail = candidates.filter((item) => !selectedSet.has(item));
     }
     let results: Array<{ index: number; score: number }> | null = null;
     try {
@@ -542,7 +551,7 @@ export class RetrievalService {
         scores: { ...item.scores, rerank: score, final: score ?? item.scores.recall },
       };
     });
-    return [...reranked, ...tail];
+    return [...reranked, ...tail, ...qaItems];
   }
 
   private output(
@@ -654,6 +663,13 @@ function qaItemOf(hit: QaHit): RankedItem {
     content: hit.answer,
     createdAt: hit.createdAt,
     tokenCount: estimateTokens(hit.answer),
+    ...(hit.sourceDocumentPublicId === undefined
+      ? {}
+      : { sourceDocumentPublicId: hit.sourceDocumentPublicId }),
+    ...(hit.sourceSheetPublicId === undefined
+      ? {}
+      : { sourceSheetPublicId: hit.sourceSheetPublicId }),
+    ...(hit.sourceRow === undefined ? {} : { sourceRow: hit.sourceRow }),
     // A stored answer is an exact question match; rank it ahead of passages.
     scores: { recall: 1 + hit.score, rerank: null, final: 1 + hit.score },
     truncated: false,
@@ -877,7 +893,18 @@ function itemOf(
 
 function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): RetrievalItem {
   if (item.kind === "qa") {
-    const { qaPublicId, namespaceId, content, question, createdAt, tokenCount, scores } = item;
+    const {
+      qaPublicId,
+      namespaceId,
+      content,
+      question,
+      createdAt,
+      tokenCount,
+      scores,
+      sourceDocumentPublicId,
+      sourceSheetPublicId,
+      sourceRow,
+    } = item;
     return {
       kind: "qa",
       qaPublicId,
@@ -886,6 +913,9 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
       content,
       ...(createdAt === undefined ? {} : { createdAt }),
       ...(tokenCount === undefined ? {} : { tokenCount }),
+      ...(sourceDocumentPublicId === undefined ? {} : { sourceDocumentPublicId }),
+      ...(sourceSheetPublicId === undefined ? {} : { sourceSheetPublicId }),
+      ...(sourceRow === undefined ? {} : { sourceRow }),
       scores,
     };
   }
@@ -942,6 +972,15 @@ function toPublicItem(item: RankedItem, evidence: RetrievalEvidenceRef[]): Retri
 }
 
 function compareItems(a: RankedItem, b: RankedItem): number {
+  if (a.kind === "qa" || b.kind === "qa") {
+    if (a.kind === "qa" && b.kind === "qa") {
+      if (a.scores.recall !== b.scores.recall) {
+        return b.scores.recall - a.scores.recall;
+      }
+      return a.qaPublicId.localeCompare(b.qaPublicId);
+    }
+    return a.kind === "qa" ? -1 : 1;
+  }
   if (a.isToc !== b.isToc) {
     return a.isToc ? 1 : -1;
   }
@@ -963,20 +1002,15 @@ function compareItems(a: RankedItem, b: RankedItem): number {
   if (a.scores.recall !== b.scores.recall) {
     return b.scores.recall - a.scores.recall;
   }
-  if (a.kind === "qa" && b.kind === "qa") {
-    return a.qaPublicId.localeCompare(b.qaPublicId);
-  }
   if (a.kind === "passage" && b.kind === "passage") {
     return a.passageId - b.passageId;
   }
-  if (a.kind !== "qa" && a.kind !== "passage" && b.kind !== "qa" && b.kind !== "passage") {
+  if (a.kind !== "passage" && b.kind !== "passage") {
     const order = GRAPH_KIND_ORDER[a.kind] - GRAPH_KIND_ORDER[b.kind];
     return order !== 0 ? order : a.publicId.localeCompare(b.publicId);
   }
-  // Full ties: QA first, then graph knowledge, then passages.
-  const kindRank = (item: RankedItem): number =>
-    item.kind === "qa" ? 0 : item.kind === "passage" ? 2 : 1;
-  return kindRank(a) - kindRank(b);
+  // Full ties: graph knowledge before passages (QA is handled above).
+  return a.kind === "passage" ? 1 : -1;
 }
 
 function clamp(value: number, min: number, max: number): number {

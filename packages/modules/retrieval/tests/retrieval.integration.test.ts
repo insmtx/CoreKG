@@ -271,6 +271,30 @@ describe.skipIf(!url)("retrieval integration", () => {
     expect(result.items).toEqual([]);
   });
 
+  it("matches a stored QA question when punctuation differs", async () => {
+    const inserted = await sql<{ public_id: string }>`
+      insert into qa_pairs (public_id, org_id, namespace_id, question, answer)
+      values (${pid()}, ${orgId}, ${namespaceId}, '该文件的责任部门是哪个？', '研究所')
+      returning public_id
+    `.execute(db);
+
+    const result = await service({}, "none").query({
+      ...input(),
+      query: "该文件的责任部门是哪个?",
+    });
+    const qa = result.items.find((item) => item.kind === "qa");
+    expect(qa).toBeDefined();
+    if (qa?.kind !== "qa") throw new Error("expected qa item");
+    expect(qa.qaPublicId).toBe(inserted.rows[0]!.public_id);
+    expect(qa.content).toBe("研究所");
+
+    const omitted = await service({}, "none").query({
+      ...input(),
+      query: "该文件责任部门是哪个？",
+    });
+    expect(omitted.items.some((item) => item.kind === "qa")).toBe(true);
+  });
+
   it("returns a stored QA answer matched on a sub question", async () => {
     const main = await sql<{ id: string; public_id: string }>`
       insert into qa_pairs (public_id, org_id, namespace_id, question, answer)

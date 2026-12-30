@@ -342,6 +342,13 @@ export function QaPage(): ReactNode {
         items: importPreview.items.map((item) => ({
           question: item.question,
           answer: item.answer,
+          ...(item.source_document_public_id === undefined
+            ? {}
+            : { source_document_public_id: item.source_document_public_id }),
+          ...(item.source_sheet_public_id === undefined
+            ? {}
+            : { source_sheet_public_id: item.source_sheet_public_id }),
+          ...(item.source_row === undefined ? {} : { source_row: item.source_row }),
         })),
       })
       message.success(t('v3.namespace.pages.qa.imported', { count }))

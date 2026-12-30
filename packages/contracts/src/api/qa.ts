@@ -27,12 +27,37 @@ export const qaPairUpdateSchema = z.object({
     .optional(),
 });
 
+const qaSourceFields = {
+  source_document_public_id: z.string().trim().min(1).max(16).optional(),
+  source_sheet_public_id: z.string().trim().min(1).max(16).optional(),
+  source_row: z.number().int().positive().optional(),
+};
+
+const qaBulkItemSchema = z
+  .object({ question: questionSchema, answer: answerSchema, ...qaSourceFields })
+  .superRefine((item, context) => {
+    if (
+      item.source_sheet_public_id !== undefined &&
+      item.source_document_public_id === undefined
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["source_document_public_id"],
+        message: "source_document_required",
+      });
+    }
+    if (item.source_row !== undefined && item.source_sheet_public_id === undefined) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["source_sheet_public_id"],
+        message: "source_sheet_required",
+      });
+    }
+  });
+
 export const qaPairBulkCreateSchema = z.object({
   namespace_id: z.string().min(1),
-  items: z
-    .array(z.object({ question: questionSchema, answer: answerSchema }))
-    .min(1)
-    .max(200),
+  items: z.array(qaBulkItemSchema).min(1).max(200),
 });
 
 export const qaPairSetEnabledSchema = z.object({
@@ -51,6 +76,9 @@ export const qaPairResponseSchema = z.object({
   question: z.string(),
   answer: z.string(),
   source_from: z.string(),
+  source_document_public_id: z.string().optional(),
+  source_sheet_public_id: z.string().optional(),
+  source_row: z.number().int().positive().optional(),
   enabled: z.boolean(),
   created_at: z.string(),
   updated_at: z.string(),
@@ -71,7 +99,15 @@ export const qaPairListResponseSchema = z.object({
 });
 
 export const qaPairImportResponseSchema = z.object({
-  items: z.array(z.object({ question: z.string(), answer: z.string() })),
+  items: z.array(
+    z.object({
+      question: z.string(),
+      answer: z.string(),
+      source_document_public_id: z.string().optional(),
+      source_sheet_public_id: z.string().optional(),
+      source_row: z.number().int().positive().optional(),
+    }),
+  ),
   total: z.number(),
 });
 

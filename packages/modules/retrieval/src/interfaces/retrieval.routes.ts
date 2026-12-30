@@ -132,6 +132,13 @@ function publicItem(
       namespace_id: namespaceId,
       question: item.question,
       content: item.content,
+      ...(item.sourceDocumentPublicId === undefined
+        ? {}
+        : { source_document_public_id: item.sourceDocumentPublicId }),
+      ...(item.sourceSheetPublicId === undefined
+        ? {}
+        : { source_sheet_public_id: item.sourceSheetPublicId }),
+      ...(item.sourceRow === undefined ? {} : { source_row: item.sourceRow }),
       scores: item.scores,
     };
   }
@@ -171,6 +178,13 @@ function internalItem(item: RetrievalItem): InternalRetrievalItemResponse {
       namespace_id: item.namespaceId,
       question: item.question,
       content: item.content,
+      ...(item.sourceDocumentPublicId === undefined
+        ? {}
+        : { source_document_public_id: item.sourceDocumentPublicId }),
+      ...(item.sourceSheetPublicId === undefined
+        ? {}
+        : { source_sheet_public_id: item.sourceSheetPublicId }),
+      ...(item.sourceRow === undefined ? {} : { source_row: item.sourceRow }),
       scores: item.scores,
     };
   }

@@ -71,6 +71,9 @@ export interface QaContextRetrievalItem {
   namespaceId: number;
   question: string;
   content: string;
+  sourceDocumentPublicId?: string | undefined;
+  sourceSheetPublicId?: string | undefined;
+  sourceRow?: number | undefined;
   tokenCount?: number | undefined;
   createdAt?: Date | undefined;
   scores: { final: number };

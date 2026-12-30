@@ -20,6 +20,9 @@ export interface QaPairInput {
   answer: string;
   subQuestions?: string[];
   sourceFrom?: string;
+  sourceDocumentPublicId?: string | null | undefined;
+  sourceSheetPublicId?: string | null | undefined;
+  sourceRow?: number | null | undefined;
 }
 
 export interface QaPairPatch {
@@ -110,6 +113,9 @@ export class QaPairService {
         question,
         answer,
         sourceFrom: input.sourceFrom ?? "manul_import",
+        sourceDocumentPublicId: input.sourceDocumentPublicId ?? null,
+        sourceSheetPublicId: input.sourceSheetPublicId ?? null,
+        sourceRow: input.sourceRow ?? null,
         createdBy: input.actorId,
       });
       const children: QaPair[] = [];
@@ -169,16 +175,44 @@ export class QaPairService {
     orgId: number;
     namespaceId: number;
     actorId: number;
-    items: Array<{ question: string; answer: string }>;
+    items: Array<{
+      question: string;
+      answer: string;
+      sourceDocumentPublicId?: string | undefined;
+      sourceSheetPublicId?: string | undefined;
+      sourceRow?: number | undefined;
+    }>;
     sourceFrom?: string;
   }): Promise<number> {
     if (input.items.length === 0) {
       throw INVALID("items_required");
     }
-    const items = input.items.map((item) => ({
-      question: normalizeQuestion(item.question),
-      answer: normalizeAnswer(item.answer),
-    }));
+    const items = input.items.map((item) => {
+      const sourceDocumentPublicId = item.sourceDocumentPublicId?.trim();
+      const sourceSheetPublicId = item.sourceSheetPublicId?.trim();
+      if (sourceSheetPublicId !== undefined && sourceSheetPublicId !== "" && !sourceDocumentPublicId) {
+        throw INVALID("source_document_required");
+      }
+      if (item.sourceRow !== undefined && (!Number.isInteger(item.sourceRow) || item.sourceRow <= 0)) {
+        throw INVALID("source_row_invalid");
+      }
+      if (item.sourceRow !== undefined && (!sourceSheetPublicId || sourceSheetPublicId === "")) {
+        throw INVALID("source_sheet_required");
+      }
+      return {
+        question: normalizeQuestion(item.question),
+        answer: normalizeAnswer(item.answer),
+        sourceDocumentPublicId:
+          sourceDocumentPublicId === undefined || sourceDocumentPublicId === ""
+            ? null
+            : sourceDocumentPublicId,
+        sourceSheetPublicId:
+          sourceSheetPublicId === undefined || sourceSheetPublicId === ""
+            ? null
+            : sourceSheetPublicId,
+        sourceRow: item.sourceRow ?? null,
+      };
+    });
     await withTransaction(this.deps.db, async (trx) => {
       for (const item of items) {
         await this.deps.repository.create(trx, {
@@ -189,6 +223,9 @@ export class QaPairService {
           question: item.question,
           answer: item.answer,
           sourceFrom: input.sourceFrom ?? "file_import",
+          sourceDocumentPublicId: item.sourceDocumentPublicId,
+          sourceSheetPublicId: item.sourceSheetPublicId,
+          sourceRow: item.sourceRow,
           createdBy: input.actorId,
         });
       }
@@ -218,6 +255,9 @@ export class QaPairService {
       question,
       answer: "",
       sourceFrom: main.sourceFrom,
+      sourceDocumentPublicId: main.sourceDocumentPublicId,
+      sourceSheetPublicId: main.sourceSheetPublicId,
+      sourceRow: main.sourceRow,
       createdBy: actorId,
     });
   }

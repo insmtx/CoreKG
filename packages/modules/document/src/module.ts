@@ -85,13 +85,15 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
       app.register(multipart, { limits: { fileSize, files: 20, fields: 20 } });
 
       const gate = deps.gate === undefined ? allowAllPluginGate : resolve(deps.gate, context.db);
+      const documentRepository = new PostgresDocumentRepository(context.db);
+      const excelRepository = new PostgresExcelRepository(context.db);
       const service = new DocumentService({
         db: context.db,
-        repository: new PostgresDocumentRepository(context.db),
+        repository: documentRepository,
         storage: deps.storage,
         outbox: new PostgresOutboxWriter(),
         pipelineStarter: resolve(deps.pipelineStarter, context.db),
-        excel: new PostgresExcelRepository(context.db),
+        excel: excelRepository,
         gate,
         ...(deps.versionRestorer === undefined
           ? {}
@@ -139,7 +141,7 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
       deps.onService?.(service);
       registerExcelRoutes(app, {
         service,
-        sheets: new PostgresExcelRepository(context.db),
+        sheets: excelRepository,
         authenticator,
         spaces,
         authorizer,
@@ -153,6 +155,35 @@ export function createDocumentModule(deps: DocumentModuleDeps): ModuleDefinition
         importer: new QaPairImportService({ qa: qaPairs, gateway }),
         readFile: (fileName, body) =>
           readImportText(fileName, body, { errorPrefix: "qa_import" }),
+        resolveFileSource: async ({
+          orgId,
+          namespaceId,
+          fileName,
+          sheetName,
+          sheetIndex,
+        }) => {
+          const node = await documentRepository.findNodeByName(namespaceId, null, fileName);
+          if (node === undefined || node.documentId === null) {
+            return undefined;
+          }
+          const document = await documentRepository.findDocumentById(node.documentId);
+          if (
+            document === undefined ||
+            document.status !== "active" ||
+            document.orgId !== orgId ||
+            document.namespaceId !== namespaceId
+          ) {
+            return undefined;
+          }
+          const sheets = await excelRepository.listSheets(document.id);
+          const sheet =
+            sheets.find((item) => item.sheetIndex === sheetIndex) ??
+            sheets.find((item) => item.sheetName === sheetName);
+          return {
+            documentPublicId: document.publicId,
+            ...(sheet === undefined ? {} : { sheetPublicId: sheet.publicId }),
+          };
+        },
         authenticator,
         spaces,
         authorizer,

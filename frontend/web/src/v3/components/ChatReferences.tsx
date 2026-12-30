@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { color, fontSize, radius, space } from '../design/tokens'
 import {
   chatReferencePath,
+  qaReferencePath,
   referenceHeadingTail,
   shortReferenceId,
   type ChatReferenceItem,
@@ -27,6 +28,7 @@ function CompactReference({
   const { t } = useTranslation('pages')
   const docId = reference.kind === 'passage' ? (reference.document_public_id ?? '') : ''
   const isQa = reference.kind === 'qa'
+  const qaPath = reference.kind === 'qa' ? qaReferencePath(namespaceId, reference) : undefined
   const tail = referenceHeadingTail(reference)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -41,6 +43,9 @@ function CompactReference({
           </Link>
         ) : (
           <Tag style={{ marginInlineEnd: 0 }}>{reference.type}</Tag>
+        )}
+        {qaPath !== undefined && (
+          <Link to={qaPath}>{t('v3.namespace.pages.search.locateSource')}</Link>
         )}
         {reference.page !== null && (
           <Typography.Text type="secondary" style={{ fontSize: fontSize.small }}>
@@ -183,9 +188,12 @@ export function ChatReferences({ namespaceId, references }: ChatReferencesProps)
                 </Tag>
               </Space>
               {items.map((reference) => {
-                const linkable =
-                  reference.kind === 'passage' &&
-                  (reference.document_public_id ?? '') !== ''
+                const sourcePath =
+                  reference.kind === 'passage' && (reference.document_public_id ?? '') !== ''
+                    ? chatReferencePath(namespaceId, reference)
+                    : reference.kind === 'qa'
+                      ? qaReferencePath(namespaceId, reference)
+                      : undefined
                 const headingPath =
                   reference.kind === 'passage' ? reference.heading_path : undefined
                 const body = (
@@ -216,10 +224,10 @@ export function ChatReferences({ namespaceId, references }: ChatReferencesProps)
                   )}
                   </>
                 )
-                return linkable && reference.kind === 'passage' ? (
+                return sourcePath !== undefined ? (
                   <Link
                     key={reference.ref_public_id}
-                    to={chatReferencePath(namespaceId, reference)}
+                    to={sourcePath}
                     style={{ color: color.textPrimary }}
                   >
                     {body}

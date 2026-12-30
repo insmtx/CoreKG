@@ -52,6 +52,9 @@ export interface ChatPassageReferenceResponse extends ChatReferenceResponseBase 
 
 export interface ChatQaReferenceResponse extends ChatReferenceResponseBase {
   kind: "qa";
+  source_document_public_id?: string;
+  source_sheet_public_id?: string;
+  source_row?: number;
 }
 
 /** Excel sheets and graph citations without a passage/document location. */

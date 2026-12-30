@@ -273,6 +273,9 @@ export interface QaContextItem {
   namespaceId: Id;
   question: string;
   content: string;
+  sourceDocumentPublicId?: string | undefined;
+  sourceSheetPublicId?: string | undefined;
+  sourceRow?: number | undefined;
 }
 
 export type ContextItem = PassageContextItem | QaContextItem;

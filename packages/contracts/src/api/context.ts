@@ -42,6 +42,9 @@ export interface ContextQaItemResponse {
   namespace_id: string;
   question: string;
   content: string;
+  source_document_public_id?: string;
+  source_sheet_public_id?: string;
+  source_row?: number;
   score: number;
 }
 

@@ -575,6 +575,89 @@ describe("RetrievalService", () => {
     expect(evidenceIds[0]).toEqual([1]);
   });
 
+  it("sends the raw scope question to the QA store instead of the expanded template query", async () => {
+    let qaQuery: string | undefined;
+    await service({
+      expand: {
+        expand: async () => "expanded 文档 知识库",
+      },
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => [hit(1, 1)],
+        vector: async () => [],
+      },
+      qa: {
+        search: async (filter) => {
+          qaQuery = filter.query;
+          return [];
+        },
+      },
+    }).query({ ...input, query: "hello 文档 知识库", scopeQuery: "hello" });
+
+    expect(qaQuery).toBe("hello");
+  });
+
+  it("keeps QA hits ahead of reranked passages and does not rerank short QA answers", async () => {
+    let rerankDocuments: string[] = [];
+    const result = await service({
+      search: {
+        vectorAvailable: async () => ({ enabled: false, reason: "" }),
+        keyword: async () => [hit(1, 1, { content: "a long passage about hello" })],
+        vector: async () => [],
+      },
+      qa: {
+        search: async () => [
+          {
+            publicId: "QA1",
+            namespaceId: 1,
+            question: "hello?",
+            answer: "stored answer",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            score: 1,
+          },
+        ],
+      },
+      reranker: {
+        rerank: async ({ documents }) => {
+          rerankDocuments = documents;
+          return documents.map((_, index) => ({ index, score: 0.99 - index * 0.1 }));
+        },
+      },
+    }).query(input);
+
+    expect(result.items[0]).toMatchObject({ kind: "qa", qaPublicId: "QA1" });
+    expect(result.items.some((item) => item.kind === "passage")).toBe(true);
+    expect(rerankDocuments).toHaveLength(1);
+    expect(rerankDocuments[0]).toContain("a long passage about hello");
+  });
+
+  it("preserves QA source location metadata on retrieval items", async () => {
+    const result = await service({
+      qa: {
+        search: async () => [
+          {
+            publicId: "QA1",
+            namespaceId: 1,
+            question: "hello?",
+            answer: "stored answer",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            score: 1,
+            sourceDocumentPublicId: "doc1",
+            sourceSheetPublicId: "sheet1",
+            sourceRow: 5,
+          },
+        ],
+      },
+    }).query(input);
+    expect(result.items[0]).toMatchObject({
+      kind: "qa",
+      qaPublicId: "QA1",
+      sourceDocumentPublicId: "doc1",
+      sourceSheetPublicId: "sheet1",
+      sourceRow: 5,
+    });
+  });
+
   it("expands using the requested namespace", async () => {
     const calls: Array<{ orgId: number; namespaceId: number; query: string }> = [];
     const expand = {

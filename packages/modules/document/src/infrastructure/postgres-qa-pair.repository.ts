@@ -12,13 +12,16 @@ interface QaPairRow {
   question: string;
   answer: string;
   source_from: string;
+  source_document_public_id: string | null;
+  source_sheet_public_id: string | null;
+  source_row: number | null;
   status: QaPair["status"];
   created_at: Date;
   updated_at: Date;
 }
 
 const COLUMNS =
-  "id, public_id, org_id, namespace_id, parent_id, question, answer, source_from, status, created_at, updated_at";
+  "id, public_id, org_id, namespace_id, parent_id, question, answer, source_from, source_document_public_id, source_sheet_public_id, source_row, status, created_at, updated_at";
 
 function pairOf(row: QaPairRow): QaPair {
   return {
@@ -30,6 +33,9 @@ function pairOf(row: QaPairRow): QaPair {
     question: row.question,
     answer: row.answer,
     sourceFrom: row.source_from,
+    sourceDocumentPublicId: row.source_document_public_id,
+    sourceSheetPublicId: row.source_sheet_public_id,
+    sourceRow: row.source_row === null ? null : Number(row.source_row),
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -101,15 +107,21 @@ export class PostgresQaPairRepository implements QaPairRepository {
       question: string;
       answer: string;
       sourceFrom: string;
+      sourceDocumentPublicId?: string | null | undefined;
+      sourceSheetPublicId?: string | null | undefined;
+      sourceRow?: number | null | undefined;
       createdBy: number;
     },
   ): Promise<QaPair> {
     const rows = await sql<QaPairRow>`
       insert into qa_pairs
-        (public_id, org_id, namespace_id, parent_id, question, answer, source_from, created_by)
+        (public_id, org_id, namespace_id, parent_id, question, answer, source_from,
+         source_document_public_id, source_sheet_public_id, source_row, created_by)
       values
         (${input.publicId}, ${input.orgId}, ${input.namespaceId}, ${input.parentId},
-         ${input.question}, ${input.answer}, ${input.sourceFrom}, ${input.createdBy})
+         ${input.question}, ${input.answer}, ${input.sourceFrom},
+         ${input.sourceDocumentPublicId ?? null}, ${input.sourceSheetPublicId ?? null},
+         ${input.sourceRow ?? null}, ${input.createdBy})
       returning ${sql.raw(COLUMNS)}
     `.execute(trx);
     return pairOf(rows.rows[0] as QaPairRow);

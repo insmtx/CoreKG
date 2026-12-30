@@ -34,6 +34,15 @@ export interface QaPairRouteDeps {
   service: QaPairService;
   importer: QaPairImportService;
   readFile?: (fileName: string, body: Buffer) => Promise<string>;
+  resolveFileSource?: (input: {
+    orgId: number;
+    namespaceId: number;
+    fileName: string;
+    sheetName: string;
+    sheetIndex: number;
+  }) => Promise<
+    { documentPublicId: string; sheetPublicId?: string | undefined } | undefined
+  >;
   authenticator: DocumentAuthenticator;
   spaces: SpaceDirectoryLike;
   authorizer: AuthorizerLike;
@@ -93,6 +102,13 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     question: pair.question,
     answer: pair.answer,
     source_from: pair.sourceFrom,
+    ...(pair.sourceDocumentPublicId === null
+      ? {}
+      : { source_document_public_id: pair.sourceDocumentPublicId }),
+    ...(pair.sourceSheetPublicId === null
+      ? {}
+      : { source_sheet_public_id: pair.sourceSheetPublicId }),
+    ...(pair.sourceRow === null ? {} : { source_row: pair.sourceRow }),
     enabled: pair.status === "active",
     created_at: pair.createdAt.toISOString(),
     updated_at: pair.updatedAt.toISOString(),
@@ -161,7 +177,17 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
       orgId: principal.orgId,
       namespaceId,
       actorId: principal.userId,
-      items: parsed.data.items,
+      items: parsed.data.items.map((item) => ({
+        question: item.question,
+        answer: item.answer,
+        ...(item.source_document_public_id === undefined
+          ? {}
+          : { sourceDocumentPublicId: item.source_document_public_id }),
+        ...(item.source_sheet_public_id === undefined
+          ? {}
+          : { sourceSheetPublicId: item.source_sheet_public_id }),
+        ...(item.source_row === undefined ? {} : { sourceRow: item.source_row }),
+      })),
     });
     return reply.status(201).send({ created });
   });
@@ -210,7 +236,33 @@ export function registerQaPairRoutes(app: AppServer, deps: QaPairRouteDeps): voi
     await authorize(request, "write", "space", namespaceId, namespaceId);
     await requireQaEnabled(namespaceId);
     const rows = await parseQaWorkbook(file.name, file.body);
-    const response: QaPairImportResponse = { items: rows, total: rows.length };
+    const first = rows[0];
+    const source =
+      first === undefined || deps.resolveFileSource === undefined
+        ? undefined
+        : await deps.resolveFileSource({
+            orgId: principal.orgId,
+            namespaceId,
+            fileName: file.name,
+            sheetName: first.sheetName,
+            sheetIndex: first.sheetIndex,
+          });
+    const items = rows.map((row) => ({
+      question: row.question,
+      answer: row.answer,
+      ...(source === undefined
+        ? {}
+        : {
+            source_document_public_id: source.documentPublicId,
+            ...(source.sheetPublicId === undefined
+              ? {}
+              : {
+                  source_sheet_public_id: source.sheetPublicId,
+                  source_row: row.row,
+                }),
+          }),
+    }));
+    const response: QaPairImportResponse = { items, total: items.length };
     return response;
   });
 
@@ -336,10 +388,18 @@ function cellText(value: ExcelJS.CellValue): string {
  * QA import template: first sheet, row 1 is the header, column 1 is the
  * question and column 2 the answer. Blank pairs are skipped, not an error.
  */
+interface ParsedQaRow {
+  question: string;
+  answer: string;
+  sheetName: string;
+  sheetIndex: number;
+  row: number;
+}
+
 async function parseQaWorkbook(
   fileName: string,
   body: Buffer,
-): Promise<Array<{ question: string; answer: string }>> {
+): Promise<ParsedQaRow[]> {
   const workbook = new ExcelJS.Workbook();
   try {
     if (/\.csv$/i.test(fileName)) {
@@ -354,7 +414,7 @@ async function parseQaWorkbook(
   if (sheet === undefined) {
     throw invalid("qa_file_has_no_sheet");
   }
-  const items: Array<{ question: string; answer: string }> = [];
+  const items: ParsedQaRow[] = [];
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1 || items.length >= MAX_IMPORT_ROWS) {
       return;
@@ -362,7 +422,13 @@ async function parseQaWorkbook(
     const question = cellText(row.getCell(1).value).trim();
     const answer = cellText(row.getCell(2).value).trim();
     if (question !== "" && answer !== "") {
-      items.push({ question, answer });
+      items.push({
+        question,
+        answer,
+        sheetName: sheet.name,
+        sheetIndex: workbook.worksheets.indexOf(sheet),
+        row: rowNumber,
+      });
     }
   });
   return items;

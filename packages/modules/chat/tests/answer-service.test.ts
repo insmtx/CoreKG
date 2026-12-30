@@ -78,6 +78,7 @@ describe("answer service", () => {
   });
 
   it("distinguishes QA pairs by kind and keeps location for evidence-less passages", async () => {
+    const model = modelOf("ok[1][2]");
     const service = new AnswerService({
       context: {
         async resolve() {
@@ -106,9 +107,12 @@ describe("answer service", () => {
           };
         },
       },
-      model: modelOf("ok[1][2]"),
+      model,
     });
     const result = await service.forest(input);
+    const prompt = model.chatCalls[0]!.messages[0]!.content;
+    expect(prompt).toContain("标准问答对 问题：标准问答问题 答案：标准问答对答案");
+    expect(prompt).toContain("优先采用该答案");
     expect(result.references).toEqual([
       {
         kind: "passage",
@@ -131,6 +135,38 @@ describe("answer service", () => {
         quote: "标准问答对答案",
       },
     ]);
+  });
+
+  it("keeps QA source location in citation snapshots", async () => {
+    const service = new AnswerService({
+      context: {
+        async resolve() {
+          return {
+            degraded: [],
+            items: [
+              {
+                kind: "qa",
+                qaPublicId: "Q1",
+                namespaceId: 10,
+                question: "标准问答问题",
+                content: "标准问答对答案",
+                sourceDocumentPublicId: "doc1",
+                sourceSheetPublicId: "sheet1",
+                sourceRow: 5,
+              },
+            ],
+          };
+        },
+      },
+      model: modelOf("ok[1]"),
+    });
+    const result = await service.forest(input);
+    expect(result.references[0]).toMatchObject({
+      kind: "qa",
+      sourceDocumentPublicId: "doc1",
+      sourceSheetPublicId: "sheet1",
+      sourceRow: 5,
+    });
   });
 
   it("direct answers ask the model without retrieval", async () => {

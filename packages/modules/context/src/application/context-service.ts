@@ -43,6 +43,9 @@ export interface QaContextPackageItem {
   namespaceId: number;
   question: string;
   content: string;
+  sourceDocumentPublicId?: string | undefined;
+  sourceSheetPublicId?: string | undefined;
+  sourceRow?: number | undefined;
   score: number;
 }
 
@@ -119,6 +122,13 @@ export class ContextService {
           namespaceId: item.namespaceId,
           question: item.question,
           content: item.content,
+          ...(item.sourceDocumentPublicId === undefined
+            ? {}
+            : { sourceDocumentPublicId: item.sourceDocumentPublicId }),
+          ...(item.sourceSheetPublicId === undefined
+            ? {}
+            : { sourceSheetPublicId: item.sourceSheetPublicId }),
+          ...(item.sourceRow === undefined ? {} : { sourceRow: item.sourceRow }),
           score: template.score(item, input.task.subjects, now),
         });
         continue;

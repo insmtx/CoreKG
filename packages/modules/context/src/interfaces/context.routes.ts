@@ -61,6 +61,13 @@ export function registerContextRoutes(app: AppServer, deps: ContextRouteDeps): v
           namespace_id: namespacePublicId,
           question: item.question,
           content: item.content,
+          ...(item.sourceDocumentPublicId === undefined
+            ? {}
+            : { source_document_public_id: item.sourceDocumentPublicId }),
+          ...(item.sourceSheetPublicId === undefined
+            ? {}
+            : { source_sheet_public_id: item.sourceSheetPublicId }),
+          ...(item.sourceRow === undefined ? {} : { source_row: item.sourceRow }),
           score: item.score,
         };
       }

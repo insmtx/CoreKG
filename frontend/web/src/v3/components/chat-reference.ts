@@ -2,6 +2,7 @@ import type { ChatMessageResponse } from '@corekg/contracts'
 
 export type ChatReferenceItem = ChatMessageResponse['references'][number]
 type PassageReference = Extract<ChatReferenceItem, { kind: 'passage' }>
+type QaReference = Extract<ChatReferenceItem, { kind: 'qa' }>
 
 export function shortReferenceId(id: string): string {
   return id.length > 8 ? id.slice(0, 8) : id
@@ -23,6 +24,25 @@ export function chatReferencePath(namespaceId: string, reference: PassageReferen
   }
   if (reference.block_id !== '') params.set('block', reference.block_id)
   if (reference.page !== null) params.set('page', String(reference.page))
+  return `/namespaces/${encodeURIComponent(namespaceId)}/docs?${params.toString()}`
+}
+
+export function qaReferencePath(
+  namespaceId: string,
+  reference: QaReference,
+): string | undefined {
+  const documentId = reference.source_document_public_id ?? ''
+  if (documentId === '') return undefined
+  const sheetId = reference.source_sheet_public_id ?? ''
+  if (sheetId !== '') {
+    const params = new URLSearchParams()
+    params.set('document', documentId)
+    params.set('sheet', sheetId)
+    if (reference.source_row !== undefined) params.set('row', String(reference.source_row))
+    return `/namespaces/${encodeURIComponent(namespaceId)}/excel?${params.toString()}`
+  }
+  const params = new URLSearchParams()
+  params.set('doc', documentId)
   return `/namespaces/${encodeURIComponent(namespaceId)}/docs?${params.toString()}`
 }
 
