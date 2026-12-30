@@ -31,7 +31,6 @@ import {
   type DatabaseTableSpec,
 } from "../domain/connection.js";
 import type { AuthorizerLike, SourceAuthenticator, SpaceDirectoryLike } from "./source.routes.js";
-import { limitOf, objectOf, offsetOf } from "./db-browser.routes.js";
 
 export interface DatabaseRoutesDeps {
   connections: DatabaseConnectionService;
@@ -644,4 +643,47 @@ export function registerDatabaseRoutes(app: AppServer, deps: DatabaseRoutesDeps)
       },
     );
   }
+}
+
+const DEFAULT_LIMIT = 100;
+const MAX_LIMIT = 200;
+
+function offsetOf(value: unknown): number {
+  const offset = integerOf(value);
+  if (offset === undefined) {
+    return 0;
+  }
+  if (offset < 0) {
+    throw invalid("invalid_offset");
+  }
+  return offset;
+}
+
+function limitOf(value: unknown): number {
+  const limit = integerOf(value);
+  if (limit === undefined) {
+    return DEFAULT_LIMIT;
+  }
+  if (limit < 1 || limit > MAX_LIMIT) {
+    throw invalid("limit_must_be_1_to_200");
+  }
+  return limit;
+}
+
+function integerOf(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
+  const text = String(value);
+  if (!/^-?[0-9]+$/.test(text)) {
+    throw invalid("invalid_integer_query");
+  }
+  return Number(text);
+}
+
+function objectOf(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {};
+  }
+  return value as Record<string, unknown>;
 }

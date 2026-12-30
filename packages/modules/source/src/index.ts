@@ -105,8 +105,6 @@ export type {
   SourceAuthenticator,
   SourceRouteDeps,
 } from "./interfaces/source.routes.js";
-export { registerDbBrowserRoutes } from "./interfaces/db-browser.routes.js";
-export type { DbBrowserRouteDeps } from "./interfaces/db-browser.routes.js";
 export { registerDatabaseRoutes } from "./interfaces/database.routes.js";
 export type { DatabaseRoutesDeps } from "./interfaces/database.routes.js";
 export { registerDatabaseAgentRoutes } from "./interfaces/database-agent.routes.js";
