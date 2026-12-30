@@ -92,6 +92,7 @@ function isRowRangeHeading(headingPath: string[] | undefined): boolean {
 }
 
 type PassageRetrievalItem = Extract<RetrievalItemResponse, { kind: 'passage' }>
+type QaRetrievalItem = Extract<RetrievalItemResponse, { kind: 'qa' }>
 
 function sourceLocationPath(
   namespaceId: string,
@@ -116,6 +117,22 @@ function sourceLocationPath(
   return `/namespaces/${encodeURIComponent(namespaceId)}/docs?${params.toString()}`
 }
 
+
+function qaSourceLocationPath(namespaceId: string, item: QaRetrievalItem): string | undefined {
+  const documentId = item.source_document_public_id ?? ''
+  if (documentId === '') return undefined
+  const sheetId = item.source_sheet_public_id ?? ''
+  if (sheetId !== '') {
+    const params = new URLSearchParams()
+    params.set('document', documentId)
+    params.set('sheet', sheetId)
+    if (item.source_row !== undefined) params.set('row', String(item.source_row))
+    return `/namespaces/${encodeURIComponent(namespaceId)}/excel?${params.toString()}`
+  }
+  const params = new URLSearchParams()
+  params.set('doc', documentId)
+  return `/namespaces/${encodeURIComponent(namespaceId)}/docs?${params.toString()}`
+}
 
 function shortId(id: string): string {
   return id.length > 8 ? id.slice(0, 8) : id
@@ -431,7 +448,8 @@ export function SearchPage(): ReactNode {
     setMessagesError(null)
     void listChatMessages(sessionId, 50)
       .then((res) => {
-        if (!cancelled) setMessages(res.items)
+        // The API pages backwards (newest first); render turns chronologically.
+        if (!cancelled) setMessages([...res.items].reverse())
       })
       .catch((caught: unknown) => {
         if (!cancelled) {
@@ -567,7 +585,7 @@ export function SearchPage(): ReactNode {
           void listChatMessages(activeSessionId, 50)
             .then((body) => {
               if (hasAbortedTurn(body.items, question)) {
-                setMessages(body.items)
+                setMessages([...body.items].reverse())
               }
             })
             .catch(() => undefined)
@@ -1057,6 +1075,16 @@ export function SearchPage(): ReactNode {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: space.sm }}>
                   <Typography.Text strong>{item.question}</Typography.Text>
                   <SearchResultContent item={item} />
+                  {(() => {
+                    const sourceLink = qaSourceLocationPath(id, item)
+                    return sourceLink === undefined ? null : (
+                      <div>
+                        <Link to={sourceLink} style={{ color: 'var(--color-primary)' }}>
+                          {t('v3.namespace.pages.search.locateSource')}
+                        </Link>
+                      </div>
+                    )
+                  })()}
                 </div>
               </Card>
             )

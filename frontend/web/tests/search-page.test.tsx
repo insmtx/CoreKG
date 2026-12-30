@@ -425,6 +425,36 @@ describe('SearchPage', () => {
     expect(container.textContent).toContain('之前的问题')
   })
 
+  it('renders historical messages in chronological order with the question above the answer', async () => {
+    stubFetch((url, init) => {
+      if (url.startsWith('/v3/chat/sessions?') && init.method === 'GET') {
+        return json(200, { items: [session('s1', '顺序测试')], next_cursor: null })
+      }
+      if (url === '/v3/chat/sessions/s1/messages?limit=50' && init.method === 'GET') {
+        return json(200, {
+          // The API returns newest first; the UI must show question above answer.
+          items: [
+            chatMessage('m2', 'assistant', '检索结果回答'),
+            chatMessage('m1', 'user', '历史问题'),
+          ],
+          next_cursor: null,
+        })
+      }
+      throw new Error(`unexpected request: ${init.method} ${url}`)
+    })
+    const container = await render('/namespaces/ns1/search?tab=ask&session=s1')
+    const nodes = Array.from(container.querySelectorAll('[data-role]'))
+    const roles = nodes.map((node) => node.getAttribute('data-role'))
+    expect(roles.indexOf('user')).toBeGreaterThanOrEqual(0)
+    expect(roles.indexOf('assistant')).toBeGreaterThan(roles.indexOf('user'))
+    expect(nodes.find((node) => node.getAttribute('data-role') === 'user')?.textContent).toContain(
+      '历史问题',
+    )
+    expect(
+      nodes.find((node) => node.getAttribute('data-role') === 'assistant')?.textContent,
+    ).toContain('检索结果回答')
+  }, 15000)
+
   it('loads namespace history, creates a session on send, merges response messages and refreshes sessions', async () => {
     let sessionListCalls = 0
     const calls = stubFetch((url, init) => {
@@ -528,6 +558,9 @@ describe('SearchPage', () => {
                   page: null,
                   block_id: '',
                   quote: '标准问答对原文答案',
+                  source_document_public_id: 'doc32',
+                  source_sheet_public_id: 'sheet128',
+                  source_row: 5,
                 },
                 {
                   kind: 'passage',
@@ -553,6 +586,11 @@ describe('SearchPage', () => {
     expect(docCitation).not.toBeNull()
     await click(qaCitation!)
     expect(document.body.textContent).toContain('标准问答对原文答案')
+    expect(
+      document.body.querySelector(
+        'a[href^="/namespaces/ns1/excel?document=doc32&sheet=sheet128&row=5"]',
+      ),
+    ).not.toBeNull()
     expect(
       container.querySelector('a[href^="/namespaces/ns1/docs?doc=doc9"]'),
     ).not.toBeNull()

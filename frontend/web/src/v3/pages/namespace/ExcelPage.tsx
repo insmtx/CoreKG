@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Alert, Button, Card, Input, Space, Table, Tag, Typography } from 'antd'
 import type { TableProps } from 'antd'
 import type {
@@ -35,6 +35,12 @@ function reasonOf(caught: unknown, fallback: string): string {
 export function ExcelPage(): ReactNode {
   const { id = '' } = useParams<{ id: string }>()
   const { t } = useTranslation('pages')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const targetSheetId = searchParams.get('sheet') ?? ''
+  const targetDocumentId = searchParams.get('document') ?? ''
+  const rawTargetRow = Number(searchParams.get('row') ?? '')
+  const targetRow =
+    Number.isInteger(rawTargetRow) && rawTargetRow > 0 ? rawTargetRow : null
   const pluginEntry = useNamespacePluginsStore((state) => state.entries[id])
   const loadPlugins = useNamespacePluginsStore((state) => state.load)
 
@@ -48,7 +54,9 @@ export function ExcelPage(): ReactNode {
   const [rowsLoading, setRowsLoading] = useState(false)
   const [rowsError, setRowsError] = useState<string | null>(null)
   const [rowsToken, setRowsToken] = useState(0)
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState(() =>
+    targetRow === null ? 1 : Math.floor((targetRow - 1) / PAGE_SIZE) + 1,
+  )
 
   const [question, setQuestion] = useState('')
   const [asking, setAsking] = useState(false)
@@ -72,6 +80,13 @@ export function ExcelPage(): ReactNode {
         if (cancelled) return
         setSheets(res.items)
         setSelectedSheetId((current) => {
+          if (targetSheetId !== '' && res.items.some((item) => item.id === targetSheetId)) {
+            return targetSheetId
+          }
+          if (targetDocumentId !== '') {
+            const fromDocument = res.items.find((item) => item.document_id === targetDocumentId)
+            if (fromDocument !== undefined) return fromDocument.id
+          }
           if (current !== null && res.items.some((item) => item.id === current)) {
             return current
           }
@@ -87,7 +102,13 @@ export function ExcelPage(): ReactNode {
     return () => {
       cancelled = true
     }
-  }, [id, sheetsToken])
+  }, [id, sheetsToken, targetSheetId, targetDocumentId])
+
+  useEffect(() => {
+    if (targetRow !== null) {
+      setPage(Math.floor((targetRow - 1) / PAGE_SIZE) + 1)
+    }
+  }, [targetRow, targetSheetId])
 
   useEffect(() => {
     if (selectedSheetId === null) {
@@ -130,11 +151,25 @@ export function ExcelPage(): ReactNode {
   const selectedSheet = sheets.find((sheet) => sheet.id === selectedSheetId) ?? null
 
   const selectSheet = (sheetId: string) => {
+    if (targetSheetId !== '' || targetDocumentId !== '' || targetRow !== null) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('sheet')
+      next.delete('document')
+      next.delete('row')
+      setSearchParams(next, { replace: true })
+    }
     setSelectedSheetId(sheetId)
     setPage(1)
     setResult(null)
     setAskError(null)
   }
+
+  const highlightedRow =
+    targetRow !== null &&
+    selectedSheet !== null &&
+    (targetSheetId === '' || selectedSheet.id === targetSheetId)
+      ? targetRow
+      : null
 
   const submitAsk = async () => {
     if (selectedSheetId === null || question.trim() === '') return
@@ -269,7 +304,10 @@ export function ExcelPage(): ReactNode {
             ))}
           </aside>
 
-          <section style={{ flex: '1 1 420px', minWidth: 0 }}>
+          <section
+            style={{ flex: '1 1 420px', minWidth: 0 }}
+            data-highlighted-row={highlightedRow ?? undefined}
+          >
             {selectedSheet === null ? (
               <PageState kind="empty" title={t('v3.namespace.pages.excel.selectSheetHint')} />
             ) : (
@@ -308,6 +346,11 @@ export function ExcelPage(): ReactNode {
                     size="small"
                     columns={dataColumns}
                     dataSource={dataSource}
+                    onRow={(record) =>
+                      highlightedRow !== null && Number(record.key) + 1 === highlightedRow
+                        ? { style: { background: '#fffbe6' } }
+                        : {}
+                    }
                     scroll={{ x: 'max-content' }}
                     pagination={{
                       current: page,

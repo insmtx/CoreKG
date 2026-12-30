@@ -133,7 +133,7 @@ async function flush() {
   }
 }
 
-async function render() {
+async function render(path = '/namespaces/ns1/excel') {
   stubMatchMedia()
   const container = document.createElement('div')
   document.body.append(container)
@@ -143,7 +143,7 @@ async function render() {
     root.render(
       createElement(
         MemoryRouter,
-        { initialEntries: ['/namespaces/ns1/excel'] },
+        { initialEntries: [path] },
         createElement(
           LoginGlobalContext.Provider,
           {
@@ -317,6 +317,40 @@ describe('ExcelPage', () => {
     expect(
       calls.some((call) => call.url === '/v3/excel/sheets/sheet2/rows?offset=0&limit=50'),
     ).toBe(true)
+  })
+
+  it('deep-links to the source sheet and highlights the target row', async () => {
+    const calls = stubFetch([
+      pluginRoute(),
+      sheetsRoute,
+      {
+        method: 'GET',
+        match: (url) => url === '/v3/excel/sheets/sheet2/rows?offset=0&limit=50',
+        body: {
+          columns,
+          rows: [
+            ['预算', '999'],
+            ['执行', '888'],
+            ['目标行', '777'],
+          ],
+          offset: 0,
+          limit: 50,
+          total: 3,
+        },
+      },
+    ])
+    const container = await render(
+      '/namespaces/ns1/excel?document=doc2&sheet=sheet2&row=3',
+    )
+    expect(calls.some((call) => call.url === '/v3/excel/sheets/sheet2/rows?offset=0&limit=50')).toBe(
+      true,
+    )
+    expect(container.querySelector('[data-highlighted-row="3"]')).not.toBeNull()
+    const row = Array.from(container.querySelectorAll('tr')).find((item) =>
+      item.textContent?.includes('目标行'),
+    )
+    expect(row).toBeDefined()
+    expect(row?.getAttribute('style')).toContain('background')
   })
 
   it('asks the selected sheet and renders answer, sql, result rows and referenced sheets', async () => {
